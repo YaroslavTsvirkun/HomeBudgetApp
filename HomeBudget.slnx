@@ -1,0 +1,14 @@
+<Solution>
+  <Folder Name="/Solution Items/">
+    <File Path="Directory.Build.props" />
+    <File Path="Directory.Packages.props" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/HomeBudget.AppHost/HomeBudget.AppHost.csproj" />
+    <Project Path="src/HomeBudget.ServiceDefaults/HomeBudget.ServiceDefaults.csproj" />
+    <Project Path="src/HomeBudget.Domain/HomeBudget.Domain.csproj" />
+    <Project Path="src/HomeBudget.Infrastructure/HomeBudget.Infrastructure.csproj" />
+    <Project Path="src/HomeBudget.Api/HomeBudget.Api.csproj" />
+    <Project Path="src/HomeBudget.MigrationService/HomeBudget.MigrationService.csproj" />
+  </Folder>
+</Solution>
