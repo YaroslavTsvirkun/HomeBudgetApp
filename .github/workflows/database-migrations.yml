@@ -1,0 +1,113 @@
+name: Database migrations
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: 'true'
+  DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+
+jobs:
+  postgres:
+    name: Apply migrations to PostgreSQL
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: homebudgetdb
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d homebudgetdb"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    env:
+      # Одноразова база сервісного контейнера; виробничі дані не підключаються.
+      ConnectionStrings__homebudgetdb: Host=127.0.0.1;Port=5432;Database=homebudgetdb;Username=postgres;Password=postgres
+
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          dotnet-version: '11.0.100'
+
+      - name: Restore local tools
+        run: dotnet tool restore
+
+      - name: Build solution
+        run: dotnet build HomeBudget.slnx --configuration Release
+
+      - name: Model has no changes without a migration
+        run: >-
+          dotnet ef migrations has-pending-model-changes --no-build --configuration Release
+          --project src/HomeBudget.Infrastructure --startup-project src/HomeBudget.Api
+
+      - name: Apply migrations
+        run: >-
+          dotnet ef database update --no-build --configuration Release
+          --project src/HomeBudget.Infrastructure --startup-project src/HomeBudget.Api
+
+      - name: Check schema objects
+        shell: bash
+        env:
+          PGPASSWORD: postgres
+        run: |
+          set -euo pipefail
+          psql_q() { psql -h 127.0.0.1 -U postgres -d homebudgetdb -v ON_ERROR_STOP=1 -tAc "$1"; }
+
+          report="$RUNNER_TEMP/migrations-report.md"
+          printf '### Database migrations\n\n' > "$report"
+          failed=0
+          expect() {
+            local description="$1" expected="$2" actual="$3"
+            if [[ "$actual" == "$expected" ]]; then
+              printf -- '- **PASS**: %s (%s).\n' "$description" "$actual" >> "$report"
+            else
+              printf -- '- **FAIL**: %s (очікувалось %s, отримано %s).\n' "$description" "$expected" "$actual" >> "$report"
+              failed=1
+            fi
+          }
+
+          expect 'Таблиці у схемах budget і security' 7 "$(psql_q "select count(*) from information_schema.tables where table_schema in ('budget','security') and table_type = 'BASE TABLE' and table_name <> '__ef_migrations_history'")"
+          expect 'Тригери незмінності журналу аудиту' 2 "$(psql_q "select count(*) from information_schema.triggers where event_object_schema = 'budget' and event_object_table = 'audit_entries'")"
+          expect 'CHECK-обмеження транзакцій і категорій' 3 "$(psql_q "select count(*) from pg_constraint where contype = 'c' and conname like 'ck\_%'")"
+          expect 'Застосовані міграції' "$(find src/HomeBudget.Infrastructure/Persistence/Migrations -name '*_*.cs' ! -name '*.Designer.cs' | wc -l)" "$(psql_q 'select count(*) from budget.__ef_migrations_history')"
+
+          cat "$report" >> "$GITHUB_STEP_SUMMARY"
+          exit "$failed"
+
+      - name: Generate idempotent SQL script
+        run: >-
+          dotnet ef migrations script --idempotent --no-build --configuration Release
+          --project src/HomeBudget.Infrastructure --startup-project src/HomeBudget.Api
+          --output "$RUNNER_TEMP/migrations/homebudget.sql"
+
+      - name: Upload SQL script
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: migrations-sql
+          path: ${{ runner.temp }}/migrations/homebudget.sql
+          if-no-files-found: ignore
+          retention-days: 14

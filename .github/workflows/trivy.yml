@@ -1,0 +1,77 @@
+name: Trivy filesystem audit
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: '0 4 * * 1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  filesystem:
+    name: Trivy filesystem audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Install pinned Trivy
+        shell: bash
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/trivy-bin"
+          mkdir -p "$dir"
+          cd "$dir"
+          asset=trivy_0.77.0_Linux-64bit.tar.gz
+          curl -fsSL --retry 3 --max-time 120 "https://github.com/aquasecurity/trivy/releases/download/v0.77.0/$asset" -o "$asset"
+          printf '%s  %s\n' c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6 "$asset" | sha256sum -c -
+          tar -xzf "$asset" trivy
+          printf '%s\n' "$dir" >> "$GITHUB_PATH"
+
+      - name: Scan checked-out files
+        shell: bash
+        run: |
+          set -euo pipefail
+          report_dir="$RUNNER_TEMP/trivy-audit"
+          mkdir -p "$report_dir"
+          cd "$report_dir"
+          : > ignore.txt
+
+          # Секрети перевіряє окремий Gitleaks. Docker-образи та сервери тут не скануються.
+          result=0
+          trivy fs --scanners vuln,misconfig --severity HIGH,CRITICAL --ignore-unfixed \
+            --disable-telemetry --skip-version-check --no-progress \
+            --timeout 10m --ignorefile "$report_dir/ignore.txt" \
+            --skip-dirs "$GITHUB_WORKSPACE/.git" \
+            --format sarif --output "$report_dir/raw.sarif" --exit-code 1 "$GITHUB_WORKSPACE" || result=$?
+
+          if [[ ! -s raw.sarif ]]; then
+            echo "::error::Trivy не сформував звіт. Перевірте журнал сканера."
+            exit 1
+          fi
+          jq 'walk(if type == "object" then del(.snippet, .contextRegion, .codeFlows, .fixes, .attachments) else . end)' \
+            raw.sarif > trivy.sarif
+          count="$(jq '[.runs[].results[]?] | length' trivy.sarif)"
+          printf '### Trivy filesystem audit\n\nЗнахідок High/Critical у звіті: **%s**.\n' "$count" >> "$GITHUB_STEP_SUMMARY"
+          exit "$result"
+
+      - name: Upload report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: trivy-sarif
+          path: ${{ runner.temp }}/trivy-audit/trivy.sarif
+          if-no-files-found: ignore
+          retention-days: 14

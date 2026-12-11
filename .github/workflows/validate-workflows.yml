@@ -1,0 +1,79 @@
+name: Validate GitHub workflows
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/**'
+      - '.github/actionlint.yaml'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/**'
+      - '.github/actionlint.yaml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Workflow syntax and action pins
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Check workflow syntax
+        shell: bash
+        env:
+          GOBIN: ${{ runner.temp }}/workflow-lint-bin
+          GOPROXY: https://proxy.golang.org
+          GOSUMDB: sum.golang.org
+          GOWORK: 'off'
+        run: |
+          cd "$RUNNER_TEMP"
+          go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.11
+          cd "$GITHUB_WORKSPACE"
+          "$GOBIN/actionlint" -color -shellcheck= -pyflakes=
+      - name: Verify GitHub action and reusable workflow commits
+        shell: ruby {0}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          require 'yaml'
+          require 'json'
+          require 'net/http'
+          require 'set'
+          refs = Set.new
+          Dir.glob('.github/workflows/*.{yml,yaml}').sort.each do |file|
+            workflow = YAML.safe_load_file(file, aliases: true)
+            workflow.fetch('jobs').each_value do |job|
+              [job, *job.fetch('steps', [])].each do |entry|
+                ref = entry['uses']
+                next unless ref
+                next if ref.start_with?('./', 'docker://')
+                match = %r{\A([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)(?:/[^@]+)?@([0-9a-fA-F]{40})\z}.match(ref)
+                abort "#{file}: expected a full GitHub commit SHA for #{ref.inspect}" unless match
+                refs.add([match[1], match[2].downcase])
+              end
+            end
+          end
+          refs.each do |repo, sha|
+            uri = URI("https://api.github.com/repos/#{repo}/git/commits/#{sha}")
+            request = Net::HTTP::Get.new(uri)
+            request['Accept'] = 'application/vnd.github+json'
+            request['Authorization'] = "Bearer #{ENV.fetch('GH_TOKEN')}"
+            response = Net::HTTP.start(uri.host, uri.port, use_ssl: true, open_timeout: 10, read_timeout: 15) do |http|
+              http.request(request)
+            end
+            unless response.is_a?(Net::HTTPSuccess) && JSON.parse(response.body).fetch('sha') == sha
+              abort "Could not verify #{repo}@#{sha} (HTTP #{response.code})."
+            end
+            puts "Verified #{repo}@#{sha}"
+          end
