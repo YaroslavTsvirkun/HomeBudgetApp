@@ -89,9 +89,9 @@ jobs:
             fi
           }
 
-          expect 'Таблиці у схемах budget і security' 7 "$(psql_q "select count(*) from information_schema.tables where table_schema in ('budget','security') and table_type = 'BASE TABLE' and table_name <> '__ef_migrations_history'")"
+          expect 'Таблиці у схемах budget і security' 9 "$(psql_q "select count(*) from information_schema.tables where table_schema in ('budget','security') and table_type = 'BASE TABLE' and table_name <> '__ef_migrations_history'")"
           expect 'Тригери незмінності журналу аудиту' 2 "$(psql_q "select count(*) from information_schema.triggers where event_object_schema = 'budget' and event_object_table = 'audit_entries'")"
-          expect 'CHECK-обмеження транзакцій і категорій' 3 "$(psql_q "select count(*) from pg_constraint where contype = 'c' and conname like 'ck\_%'")"
+          expect 'CHECK-обмеження транзакцій, категорій, бюджетів і регулярних платежів' 11 "$(psql_q "select count(*) from pg_constraint where contype = 'c' and conname like 'ck\_%'")"
           expect 'Застосовані міграції' "$(find src/HomeBudget.Infrastructure/Persistence/Migrations -name '*_*.cs' ! -name '*.Designer.cs' | wc -l)" "$(psql_q 'select count(*) from budget.__ef_migrations_history')"
 
           cat "$report" >> "$GITHUB_STEP_SUMMARY"
