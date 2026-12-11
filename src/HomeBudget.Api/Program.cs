@@ -1,24 +1,24 @@
 using System.Text.Json.Serialization;
-using HomeBudget.Api.Common.Authorization;
 using HomeBudget.Api.Common.Endpoints;
 using HomeBudget.Api.Common.Errors;
 using HomeBudget.Api.Common.Identity;
-using HomeBudget.Api.Common.Messaging;
+using HomeBudget.Api.Common.Scheduling;
+using HomeBudget.Application;
+using HomeBudget.Application.Abstractions.Identity;
 using HomeBudget.Infrastructure;
-using HomeBudget.Infrastructure.Identity;
 using Microsoft.AspNetCore.Authentication;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.AddServiceDefaults();
 builder.AddHomeBudgetInfrastructure();
+builder.Services.AddHomeBudgetApplication();
 
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUser, HttpCurrentUser>();
-builder.Services.AddScoped<IHouseholdAccess, HouseholdAccess>();
-builder.Services.AddScoped<IHouseholdReadAccess, HouseholdReadAccess>();
-builder.Services.AddCqrsHandlers(typeof(Program).Assembly);
 builder.Services.AddEndpoints(typeof(Program).Assembly);
+builder.Services.Configure<RecurringTransactionsOptions>(builder.Configuration.GetSection(RecurringTransactionsOptions.SectionName));
+builder.Services.AddHostedService<RecurringTransactionsScheduler>();
 
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddProblemDetails();

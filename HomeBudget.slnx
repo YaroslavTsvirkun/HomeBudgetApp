@@ -2,13 +2,19 @@
   <Folder Name="/Solution Items/">
     <File Path="Directory.Build.props" />
     <File Path="Directory.Packages.props" />
+    <File Path="global.json" />
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/HomeBudget.AppHost/HomeBudget.AppHost.csproj" />
     <Project Path="src/HomeBudget.ServiceDefaults/HomeBudget.ServiceDefaults.csproj" />
     <Project Path="src/HomeBudget.Domain/HomeBudget.Domain.csproj" />
+    <Project Path="src/HomeBudget.Application/HomeBudget.Application.csproj" />
     <Project Path="src/HomeBudget.Infrastructure/HomeBudget.Infrastructure.csproj" />
     <Project Path="src/HomeBudget.Api/HomeBudget.Api.csproj" />
     <Project Path="src/HomeBudget.MigrationService/HomeBudget.MigrationService.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/HomeBudget.Domain.Tests/HomeBudget.Domain.Tests.csproj" />
+    <Project Path="tests/HomeBudget.Application.Tests/HomeBudget.Application.Tests.csproj" />
   </Folder>
 </Solution>

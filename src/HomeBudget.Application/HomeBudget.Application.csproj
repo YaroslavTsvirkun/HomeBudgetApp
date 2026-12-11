@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Business logic layer: use cases (CQRS commands/queries), validation, authorization rules and the
+    handler pipeline. Depends only on the domain and on abstractions (ports) that Infrastructure implements.
+  -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\HomeBudget.Domain\HomeBudget.Domain.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="HomeBudget.Application.Tests" />
+  </ItemGroup>
+</Project>

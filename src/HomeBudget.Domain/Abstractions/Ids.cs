@@ -34,3 +34,17 @@ public readonly record struct AuditEntryId(Guid Value) : IStronglyTypedId<AuditE
     public static AuditEntryId New() => new(Guid.CreateVersion7());
     public override string ToString() => Value.ToString();
 }
+
+public readonly record struct BudgetId(Guid Value) : IStronglyTypedId<BudgetId>
+{
+    public static BudgetId From(Guid value) => new(value);
+    public static BudgetId New() => new(Guid.CreateVersion7());
+    public override string ToString() => Value.ToString();
+}
+
+public readonly record struct RecurringTransactionId(Guid Value) : IStronglyTypedId<RecurringTransactionId>
+{
+    public static RecurringTransactionId From(Guid value) => new(value);
+    public static RecurringTransactionId New() => new(Guid.CreateVersion7());
+    public override string ToString() => Value.ToString();
+}

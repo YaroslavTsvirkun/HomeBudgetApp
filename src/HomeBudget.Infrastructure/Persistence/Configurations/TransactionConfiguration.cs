@@ -1,6 +1,7 @@
 using HomeBudget.Domain.Abstractions;
 using HomeBudget.Domain.Categories;
 using HomeBudget.Domain.Households;
+using HomeBudget.Domain.Recurring;
 using HomeBudget.Domain.Transactions;
 using HomeBudget.Domain.Users;
 using HomeBudget.Infrastructure.Persistence.Converters;
@@ -43,9 +44,15 @@ internal sealed class TransactionConfiguration : IEntityTypeConfiguration<Transa
         builder.HasOne<Category>().WithMany().HasForeignKey(t => t.CategoryId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<User>().WithMany().HasForeignKey(t => t.RecordedById).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<User>().WithMany().HasForeignKey(t => t.DeletedById).OnDelete(DeleteBehavior.Restrict);
+        // Generated transactions stay in the history when their template is deleted.
+        builder.HasOne<RecurringTransaction>().WithMany().HasForeignKey(t => t.RecurringTransactionId).OnDelete(DeleteBehavior.SetNull);
 
         builder.HasIndex(t => new { t.HouseholdId, t.OccurredOn }).HasFilter("NOT is_deleted");
         builder.HasIndex(t => t.CategoryId);
+        // Idempotent generation: a template produces at most one transaction per date.
+        builder.HasIndex(t => new { t.RecurringTransactionId, t.OccurredOn })
+            .IsUnique()
+            .HasFilter("recurring_transaction_id IS NOT NULL");
 
         builder.HasQueryFilter(t => !t.IsDeleted);
         builder.ConfigureAuditing<Transaction, TransactionId>();

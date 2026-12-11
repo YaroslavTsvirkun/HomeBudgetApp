@@ -4,7 +4,7 @@ using System.Text.Unicode;
 using HomeBudget.Domain.Abstractions;
 using HomeBudget.Domain.Auditing;
 using HomeBudget.Domain.Households;
-using HomeBudget.Infrastructure.Identity;
+using HomeBudget.Application.Abstractions.Identity;
 using HomeBudget.Infrastructure.Security.KeyManagement;
 using HomeBudget.Infrastructure.Security.Pqc;
 using Microsoft.EntityFrameworkCore;

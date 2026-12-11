@@ -35,3 +35,6 @@ jobs:
 
       - name: Build solution with repository analyzer settings
         run: dotnet build HomeBudget.slnx --configuration Release
+
+      - name: Run unit tests (Domain, Application)
+        run: dotnet test --solution HomeBudget.slnx --configuration Release --no-build
