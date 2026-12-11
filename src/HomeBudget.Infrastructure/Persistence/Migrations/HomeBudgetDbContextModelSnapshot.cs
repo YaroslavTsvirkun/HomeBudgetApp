@@ -17,7 +17,7 @@ partial class HomeBudgetDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261210191604_InitialCreate";
+    public override string LastMigrationId => "20261211191857_AddBudgetsAndRecurringTransactions";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -93,6 +93,87 @@ partial class HomeBudgetDbContextModelSnapshot : ModelSnapshot
                     .HasDatabaseName("ix_audit_entries_household_id_occurred_at_utc");
 
                 b.ToTable("audit_entries", "budget");
+            });
+
+        modelBuilder.Entity("HomeBudget.Domain.Budgets.Budget", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<int>("AlertThresholdPercent")
+                    .HasColumnType("integer")
+                    .HasColumnName("alert_threshold_percent");
+
+                b.Property<Guid>("CategoryId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("category_id");
+
+                b.Property<DateTimeOffset>("CreatedAtUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at_utc");
+
+                b.Property<Guid?>("CreatedById")
+                    .HasColumnType("uuid")
+                    .HasColumnName("created_by_id");
+
+                b.Property<Guid>("HouseholdId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("household_id");
+
+                b.Property<DateTimeOffset?>("ModifiedAtUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("modified_at_utc");
+
+                b.Property<Guid?>("ModifiedById")
+                    .HasColumnType("uuid")
+                    .HasColumnName("modified_by_id");
+
+                b.Property<uint>("Version")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin");
+
+                b.ComplexProperty(typeof(Dictionary<string, object>), "Limit", "HomeBudget.Domain.Budgets.Budget.Limit#Money", b1 =>
+                    {
+                        b1.IsRequired();
+
+                        b1.Property<decimal>("Amount")
+                            .HasPrecision(18, 2)
+                            .HasColumnType("numeric(18,2)")
+                            .HasColumnName("limit_amount");
+
+                        b1.Property<string>("Currency")
+                            .IsRequired()
+                            .HasMaxLength(3)
+                            .HasColumnType("character(3)")
+                            .HasColumnName("limit_currency")
+                            .IsFixedLength();
+                    });
+
+                b.HasKey("Id")
+                    .HasName("pk_budgets");
+
+                b.HasIndex("CategoryId")
+                    .HasDatabaseName("ix_budgets_category_id");
+
+                b.HasIndex("CreatedById")
+                    .HasDatabaseName("ix_budgets_created_by_id");
+
+                b.HasIndex("ModifiedById")
+                    .HasDatabaseName("ix_budgets_modified_by_id");
+
+                b.HasIndex("HouseholdId", "CategoryId")
+                    .IsUnique()
+                    .HasDatabaseName("ix_budgets_household_id_category_id");
+
+                b.ToTable("budgets", "budget", t =>
+                    {
+                        t.HasCheckConstraint("ck_budgets_alert_threshold", "alert_threshold_percent BETWEEN 1 AND 100");
+
+                        t.HasCheckConstraint("ck_budgets_limit_positive", "limit_amount > 0");
+                    });
             });
 
         modelBuilder.Entity("HomeBudget.Domain.Categories.Category", b =>
@@ -264,6 +345,157 @@ partial class HomeBudgetDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("household_members", "budget");
             });
 
+        modelBuilder.Entity("HomeBudget.Domain.Recurring.RecurringTransaction", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<Guid>("CategoryId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("category_id");
+
+                b.Property<byte[]>("Counterparty")
+                    .HasColumnType("bytea")
+                    .HasColumnName("counterparty")
+                    .HasAnnotation("HomeBudget:Encrypted", true);
+
+                b.Property<DateTimeOffset>("CreatedAtUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at_utc");
+
+                b.Property<Guid?>("CreatedById")
+                    .HasColumnType("uuid")
+                    .HasColumnName("created_by_id");
+
+                b.Property<Guid>("HouseholdId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("household_id");
+
+                b.Property<bool>("IsPaused")
+                    .HasColumnType("boolean")
+                    .HasColumnName("is_paused");
+
+                b.Property<string>("Kind")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)")
+                    .HasColumnName("kind");
+
+                b.Property<DateTimeOffset?>("ModifiedAtUtc")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("modified_at_utc");
+
+                b.Property<Guid?>("ModifiedById")
+                    .HasColumnType("uuid")
+                    .HasColumnName("modified_by_id");
+
+                b.Property<DateOnly>("NextOccurrenceOn")
+                    .HasColumnType("date")
+                    .HasColumnName("next_occurrence_on");
+
+                b.Property<byte[]>("Note")
+                    .HasColumnType("bytea")
+                    .HasColumnName("note")
+                    .HasAnnotation("HomeBudget:Encrypted", true);
+
+                b.Property<int>("OccurrenceCount")
+                    .HasColumnType("integer")
+                    .HasColumnName("occurrence_count");
+
+                b.Property<Guid>("OwnerId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("owner_id");
+
+                b.Property<string>("PaymentMethod")
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)")
+                    .HasColumnName("payment_method");
+
+                b.Property<uint>("Version")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin");
+
+                b.ComplexProperty(typeof(Dictionary<string, object>), "Amount", "HomeBudget.Domain.Recurring.RecurringTransaction.Amount#Money", b1 =>
+                    {
+                        b1.IsRequired();
+
+                        b1.Property<decimal>("Amount")
+                            .HasPrecision(18, 2)
+                            .HasColumnType("numeric(18,2)")
+                            .HasColumnName("amount");
+
+                        b1.Property<string>("Currency")
+                            .IsRequired()
+                            .HasMaxLength(3)
+                            .HasColumnType("character(3)")
+                            .HasColumnName("currency")
+                            .IsFixedLength();
+                    });
+
+                b.ComplexProperty(typeof(Dictionary<string, object>), "Schedule", "HomeBudget.Domain.Recurring.RecurringTransaction.Schedule#RecurrenceSchedule", b1 =>
+                    {
+                        b1.IsRequired();
+
+                        b1.Property<DateOnly?>("EndsOn")
+                            .HasColumnType("date")
+                            .HasColumnName("ends_on");
+
+                        b1.Property<string>("Frequency")
+                            .IsRequired()
+                            .HasMaxLength(16)
+                            .HasColumnType("character varying(16)")
+                            .HasColumnName("frequency");
+
+                        b1.Property<int>("Interval")
+                            .HasColumnType("integer")
+                            .HasColumnName("interval");
+
+                        b1.Property<DateOnly>("StartsOn")
+                            .HasColumnType("date")
+                            .HasColumnName("starts_on");
+                    });
+
+                b.HasKey("Id")
+                    .HasName("pk_recurring_transactions");
+
+                b.HasIndex("CategoryId")
+                    .HasDatabaseName("ix_recurring_transactions_category_id");
+
+                b.HasIndex("CreatedById")
+                    .HasDatabaseName("ix_recurring_transactions_created_by_id");
+
+                b.HasIndex("ModifiedById")
+                    .HasDatabaseName("ix_recurring_transactions_modified_by_id");
+
+                b.HasIndex("NextOccurrenceOn")
+                    .HasDatabaseName("ix_recurring_transactions_next_occurrence_on")
+                    .HasFilter("NOT is_paused");
+
+                b.HasIndex("OwnerId")
+                    .HasDatabaseName("ix_recurring_transactions_owner_id");
+
+                b.HasIndex("HouseholdId", "OwnerId")
+                    .HasDatabaseName("ix_recurring_transactions_household_id_owner_id");
+
+                b.ToTable("recurring_transactions", "budget", t =>
+                    {
+                        t.HasCheckConstraint("ck_recurring_transactions_amount_positive", "amount > 0");
+
+                        t.HasCheckConstraint("ck_recurring_transactions_frequency", "frequency IN ('Daily', 'Weekly', 'Monthly', 'Yearly')");
+
+                        t.HasCheckConstraint("ck_recurring_transactions_interval", "interval BETWEEN 1 AND 99");
+
+                        t.HasCheckConstraint("ck_recurring_transactions_kind", "kind IN ('Income', 'Expense')");
+
+                        t.HasCheckConstraint("ck_recurring_transactions_payment_method", "kind = 'Expense' OR payment_method IS NULL");
+
+                        t.HasCheckConstraint("ck_recurring_transactions_period", "ends_on IS NULL OR ends_on >= starts_on");
+                    });
+            });
+
         modelBuilder.Entity("HomeBudget.Domain.Transactions.Transaction", b =>
             {
                 b.Property<Guid>("Id")
@@ -325,6 +557,10 @@ partial class HomeBudgetDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("uuid")
                     .HasColumnName("recorded_by_id");
 
+                b.Property<Guid?>("RecurringTransactionId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("recurring_transaction_id");
+
                 b.Property<uint>("Version")
                     .IsConcurrencyToken()
                     .ValueGeneratedOnAddOrUpdate()
@@ -369,6 +605,11 @@ partial class HomeBudgetDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("HouseholdId", "OccurredOn")
                     .HasDatabaseName("ix_transactions_household_id_occurred_on")
                     .HasFilter("NOT is_deleted");
+
+                b.HasIndex("RecurringTransactionId", "OccurredOn")
+                    .IsUnique()
+                    .HasDatabaseName("ix_transactions_recurring_transaction_id_occurred_on")
+                    .HasFilter("recurring_transaction_id IS NOT NULL");
 
                 b.ToTable("transactions", "budget", t =>
                     {
@@ -549,6 +790,35 @@ partial class HomeBudgetDbContextModelSnapshot : ModelSnapshot
                 b.HasDiscriminator().HasValue("Income");
             });
 
+        modelBuilder.Entity("HomeBudget.Domain.Budgets.Budget", b =>
+            {
+                b.HasOne("HomeBudget.Domain.Categories.Category", null)
+                    .WithMany()
+                    .HasForeignKey("CategoryId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_budgets_categories_category_id");
+
+                b.HasOne("HomeBudget.Domain.Users.User", null)
+                    .WithMany()
+                    .HasForeignKey("CreatedById")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .HasConstraintName("fk_budgets_users_created_by_id");
+
+                b.HasOne("HomeBudget.Domain.Households.Household", null)
+                    .WithMany()
+                    .HasForeignKey("HouseholdId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_budgets_households_household_id");
+
+                b.HasOne("HomeBudget.Domain.Users.User", null)
+                    .WithMany()
+                    .HasForeignKey("ModifiedById")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .HasConstraintName("fk_budgets_users_modified_by_id");
+            });
+
         modelBuilder.Entity("HomeBudget.Domain.Categories.Category", b =>
             {
                 b.HasOne("HomeBudget.Domain.Users.User", null)
@@ -609,6 +879,42 @@ partial class HomeBudgetDbContextModelSnapshot : ModelSnapshot
                     .HasConstraintName("fk_household_members_users_user_id");
             });
 
+        modelBuilder.Entity("HomeBudget.Domain.Recurring.RecurringTransaction", b =>
+            {
+                b.HasOne("HomeBudget.Domain.Categories.Category", null)
+                    .WithMany()
+                    .HasForeignKey("CategoryId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_recurring_transactions_categories_category_id");
+
+                b.HasOne("HomeBudget.Domain.Users.User", null)
+                    .WithMany()
+                    .HasForeignKey("CreatedById")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .HasConstraintName("fk_recurring_transactions_users_created_by_id");
+
+                b.HasOne("HomeBudget.Domain.Households.Household", null)
+                    .WithMany()
+                    .HasForeignKey("HouseholdId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_recurring_transactions_households_household_id");
+
+                b.HasOne("HomeBudget.Domain.Users.User", null)
+                    .WithMany()
+                    .HasForeignKey("ModifiedById")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .HasConstraintName("fk_recurring_transactions_users_modified_by_id");
+
+                b.HasOne("HomeBudget.Domain.Users.User", null)
+                    .WithMany()
+                    .HasForeignKey("OwnerId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired()
+                    .HasConstraintName("fk_recurring_transactions_users_owner_id");
+            });
+
         modelBuilder.Entity("HomeBudget.Domain.Transactions.Transaction", b =>
             {
                 b.HasOne("HomeBudget.Domain.Categories.Category", null)
@@ -649,6 +955,12 @@ partial class HomeBudgetDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired()
                     .HasConstraintName("fk_transactions_users_recorded_by_id");
+
+                b.HasOne("HomeBudget.Domain.Recurring.RecurringTransaction", null)
+                    .WithMany()
+                    .HasForeignKey("RecurringTransactionId")
+                    .OnDelete(DeleteBehavior.SetNull)
+                    .HasConstraintName("fk_transactions_recurring_transactions_recurring_transaction_id");
             });
 
         modelBuilder.Entity("HomeBudget.Domain.Users.User", b =>

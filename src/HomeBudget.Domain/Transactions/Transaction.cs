@@ -56,6 +56,9 @@ public abstract class Transaction : AuditableEntity<TransactionId>, IHouseholdSc
 
     public UserId? DeletedById { get; private set; }
 
+    /// <summary>The schedule that generated this transaction, if any.</summary>
+    public RecurringTransactionId? RecurringTransactionId { get; private set; }
+
     /// <summary>Which category kind this transaction kind may reference.</summary>
     public abstract CategoryKind CategoryKind { get; }
 
@@ -85,7 +88,23 @@ public abstract class Transaction : AuditableEntity<TransactionId>, IHouseholdSc
         Note = NormalizeNote(note);
     }
 
-    void ISoftDeletable.MarkDeleted(UserId? by, DateTimeOffset at)
+    /// <summary>Brings back a deleted transaction (undo of a logical delete).</summary>
+    public void Restore()
+    {
+        if (!IsDeleted)
+        {
+            throw new DomainException("transaction.not_deleted", "Transaction is not deleted.");
+        }
+
+        IsDeleted = false;
+        DeletedAtUtc = null;
+        DeletedById = null;
+    }
+
+    internal void LinkTo(RecurringTransactionId recurringTransactionId) => RecurringTransactionId = recurringTransactionId;
+
+    void ISoftDeletable.MarkDeleted(
+UserId? by, DateTimeOffset at)
     {
         if (IsDeleted)
         {

@@ -1,7 +1,9 @@
 using HomeBudget.Domain.Abstractions;
 using HomeBudget.Domain.Auditing;
+using HomeBudget.Domain.Budgets;
 using HomeBudget.Domain.Categories;
 using HomeBudget.Domain.Households;
+using HomeBudget.Domain.Recurring;
 using HomeBudget.Domain.Transactions;
 using HomeBudget.Domain.Users;
 using HomeBudget.Infrastructure.Persistence.Converters;
@@ -31,6 +33,10 @@ public sealed class HomeBudgetDbContext(DbContextOptions<HomeBudgetDbContext> op
 
     public DbSet<Expense> Expenses => Set<Expense>();
 
+    public DbSet<Budget> Budgets => Set<Budget>();
+
+    public DbSet<RecurringTransaction> RecurringTransactions => Set<RecurringTransaction>();
+
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
 
     public DbSet<DataEncryptionKey> DataEncryptionKeys => Set<DataEncryptionKey>();
@@ -42,6 +48,8 @@ public sealed class HomeBudgetDbContext(DbContextOptions<HomeBudgetDbContext> op
         configurationBuilder.Properties<HouseholdId>().HaveConversion<StronglyTypedIdConverter<HouseholdId>>();
         configurationBuilder.Properties<CategoryId>().HaveConversion<StronglyTypedIdConverter<CategoryId>>();
         configurationBuilder.Properties<TransactionId>().HaveConversion<StronglyTypedIdConverter<TransactionId>>();
+        configurationBuilder.Properties<BudgetId>().HaveConversion<StronglyTypedIdConverter<BudgetId>>();
+        configurationBuilder.Properties<RecurringTransactionId>().HaveConversion<StronglyTypedIdConverter<RecurringTransactionId>>();
         configurationBuilder.Properties<AuditEntryId>().HaveConversion<StronglyTypedIdConverter<AuditEntryId>>();
     }
 

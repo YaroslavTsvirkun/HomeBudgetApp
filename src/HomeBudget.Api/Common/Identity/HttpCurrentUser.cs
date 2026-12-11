@@ -1,6 +1,6 @@
 using System.Security.Claims;
 using HomeBudget.Domain.Abstractions;
-using HomeBudget.Infrastructure.Identity;
+using HomeBudget.Application.Abstractions.Identity;
 
 namespace HomeBudget.Api.Common.Identity;
 

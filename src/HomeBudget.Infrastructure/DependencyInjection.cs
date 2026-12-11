@@ -1,6 +1,11 @@
+using HomeBudget.Application.Abstractions.Identity;
+using HomeBudget.Application.Abstractions.Persistence;
+using HomeBudget.Application.Abstractions.Security;
 using HomeBudget.Domain.Abstractions;
+using HomeBudget.Domain.Budgets;
 using HomeBudget.Domain.Categories;
 using HomeBudget.Domain.Households;
+using HomeBudget.Domain.Recurring;
 using HomeBudget.Domain.Transactions;
 using HomeBudget.Domain.Users;
 using HomeBudget.Infrastructure.Identity;
@@ -48,6 +53,8 @@ public static class DependencyInjection
         services.AddScoped<IHouseholdRepository, HouseholdRepository>();
         services.AddScoped<ICategoryRepository, CategoryRepository>();
         services.AddScoped<ITransactionRepository, TransactionRepository>();
+        services.AddScoped<IBudgetRepository, BudgetRepository>();
+        services.AddScoped<IRecurringTransactionRepository, RecurringTransactionRepository>();
         services.AddScoped<IBudgetReadStore, BudgetReadStore>();
 
         return builder;
@@ -79,6 +86,7 @@ public static class DependencyInjection
 
         services.AddSingleton<IKeyEncapsulation, MLKemKeyEncapsulation>();
         services.AddSingleton<IAuditSigner, MLDsaDigitalSigner>();
+        services.AddSingleton<IAuditSignatureVerifier, AuditSignatureVerifier>();
         services.AddSingleton<IKeyAttestationSigner, SlhDsaDigitalSigner>();
 
         services.AddSingleton<DataKeyRing>();
