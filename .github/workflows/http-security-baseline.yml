@@ -1,0 +1,192 @@
+name: HTTP security baseline
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: '15 4 * * 1' # понеділок, 04:15 UTC
+
+permissions:
+  contents: read
+
+concurrency:
+  group: http-security-baseline-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  baseline:
+    name: Local HTTP security baseline
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: homebudgetdb
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d homebudgetdb"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    env:
+      DOTNET_NOLOGO: 'true'
+      DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+      # Одноразова база сервісного контейнера; виробничі дані не підключаються.
+      ConnectionStrings__homebudgetdb: Host=127.0.0.1;Port=5432;Database=homebudgetdb;Username=postgres;Password=postgres
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          dotnet-version: '11.0.100'
+
+      - name: Build API and apply migrations
+        run: |
+          dotnet tool restore
+          dotnet build src/HomeBudget.Api/HomeBudget.Api.csproj --configuration Release
+          dotnet ef database update --no-build --configuration Release \
+            --project src/HomeBudget.Infrastructure --startup-project src/HomeBudget.Api
+
+      - name: Check fixed local HTTP responses and data at rest
+        shell: bash
+        env:
+          PGPASSWORD: postgres
+        run: |
+          set -euo pipefail
+
+          report_dir="$RUNNER_TEMP/http-baseline"
+          mkdir -p "$report_dir"
+          report="$report_dir/report.md"
+          printf '# HTTP security baseline\n\n## Перевірки\n\n' > "$report"
+          api_dll="$GITHUB_WORKSPACE/src/HomeBudget.Api/bin/Release/net11.0/HomeBudget.Api.dll"
+
+          api_pid=
+          cleanup() {
+            local status=$?
+            trap - EXIT
+            if [[ -n "$api_pid" ]]; then kill "$api_pid" 2>/dev/null || true; wait "$api_pid" 2>/dev/null || true; fi
+            cat "$report" >> "$GITHUB_STEP_SUMMARY"
+            exit "$status"
+          }
+          trap cleanup EXIT
+
+          failed=0
+          pass() { printf -- '- **PASS**: %s.\n' "$1" >> "$report"; }
+          fail() { printf -- '- **FAIL**: %s.\n' "$1" >> "$report"; failed=1; }
+
+          # 1. Поза Development API не повинен запускатися без справжньої автентифікації.
+          prod_status=0
+          (
+            cd "$(dirname "$api_dll")"
+            export ASPNETCORE_ENVIRONMENT=Production DOTNET_ENVIRONMENT=Production
+            export ASPNETCORE_URLS=http://127.0.0.1:5081
+            exec timeout 40 dotnet "$api_dll"
+          ) > "$RUNNER_TEMP/http-baseline-production.log" 2>&1 || prod_status=$?
+          if [[ "$prod_status" -ne 0 && "$prod_status" -ne 124 ]] \
+             && grep -q 'No production authentication is configured' "$RUNNER_TEMP/http-baseline-production.log"; then
+            pass 'У Production API відмовляється стартувати без схеми автентифікації'
+          else
+            fail "У Production API не зупинився з очікуваною помилкою (код $prod_status)"
+          fi
+
+          # 2. Development-екземпляр лише на loopback з одноразовими PQC-ключами.
+          # Ключі генеруються в bin/.../.keys і живуть лише до кінця job.
+          (
+            cd "$(dirname "$api_dll")"
+            export ASPNETCORE_ENVIRONMENT=Development DOTNET_ENVIRONMENT=Development
+            export ASPNETCORE_URLS=http://127.0.0.1:5080
+            exec dotnet "$api_dll"
+          ) > "$RUNNER_TEMP/http-baseline-api.log" 2>&1 &
+          api_pid=$!
+
+          base=http://127.0.0.1:5080
+          status() {
+            curl --noproxy '*' --silent --max-time 5 --output /dev/null --write-out '%{http_code}' "$@"
+          }
+          ready=0
+          for _ in {1..60}; do
+            if [[ "$(status "$base/alive" || true)" == 200 ]]; then ready=1; break; fi
+            if ! kill -0 "$api_pid" 2>/dev/null; then break; fi
+            sleep 1
+          done
+          if (( ready == 0 )); then
+            fail 'API не запустився'
+            exit 1
+          fi
+
+          check_status() {
+            local description="$1" expected="$2"; shift 2
+            local actual
+            actual="$(status "$@")" || actual=000
+            if [[ "$actual" == "$expected" ]]; then
+              pass "$description (HTTP $actual)"
+            else
+              fail "$description (очікувався HTTP $expected, отримано $actual)"
+            fi
+          }
+          check_status 'Профіль недоступний без автентифікації' 401 "$base/api/users/me"
+          check_status 'Домогосподарства недоступні без автентифікації' 401 "$base/api/households"
+          check_status 'Некоректний X-User-Id відхиляється' 401 -H 'X-User-Id: not-a-guid' "$base/api/households"
+          check_status 'Чуже домогосподарство не розкривається' 404 \
+            -H "X-User-Id: $(cat /proc/sys/kernel/random/uuid)" \
+            "$base/api/households/$(cat /proc/sys/kernel/random/uuid)/transactions"
+
+          marker="baseline-$(openssl rand -hex 8)"
+          body="$(printf '{"displayName":"%s","email":"%s@example.test"}' "$marker" "$marker")"
+          check_status 'Реєстрація користувача' 201 -X POST -H 'Content-Type: application/json' -d "$body" "$base/api/users"
+          check_status 'Повторна реєстрація з тим самим e-mail' 409 -X POST -H 'Content-Type: application/json' -d "$body" "$base/api/users"
+
+          psql_q() { psql -h 127.0.0.1 -U postgres -d homebudgetdb -v ON_ERROR_STOP=1 -tAc "$1"; }
+          plaintext="$(psql_q "select count(*) from budget.users where position(convert_to('$marker','UTF8') in display_name) > 0 or position(convert_to('$marker','UTF8') in email) > 0")"
+          if [[ "$plaintext" == 0 ]]; then
+            pass "Ім'я та e-mail зберігаються в БД лише як шифротекст"
+          else
+            fail "У budget.users знайдено відкритий текст ($plaintext рядків)"
+          fi
+
+          audit_rows="$(psql_q 'select count(*) from budget.audit_entries')"
+          if [[ "$audit_rows" -ge 1 ]] && ! psql_q 'delete from budget.audit_entries' >/dev/null 2>&1; then
+            pass 'Журнал аудиту ведеться, а DELETE блокується тригером'
+          else
+            fail "Журнал аудиту не захищено (рядків: $audit_rows)"
+          fi
+
+          printf '\n## Заголовки API (інформаційно)\n\n' >> "$report"
+          printf 'У робочому середовищі частину заголовків може додавати реверс-проксі.\n\n' >> "$report"
+          headers="$RUNNER_TEMP/http-baseline-headers"
+          if curl --noproxy '*' --silent --max-time 5 --dump-header "$headers" --output /dev/null "$base/api/users/me"; then
+            for name in X-Content-Type-Options Referrer-Policy Strict-Transport-Security; do
+              if grep -qi "^$name:" "$headers"; then
+                printf -- '- %s: є.\n' "$name" >> "$report"
+              else
+                printf -- '- %s: не задано в локальній відповіді.\n' "$name" >> "$report"
+              fi
+            done
+          else
+            printf -- '- Не вдалося прочитати заголовки.\n' >> "$report"
+          fi
+
+          exit "$failed"
+
+      - name: Upload baseline report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: http-security-baseline
+          path: ${{ runner.temp }}/http-baseline/report.md
+          if-no-files-found: ignore
+          retention-days: 14

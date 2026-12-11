@@ -1,0 +1,119 @@
+name: Semgrep SAST
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: '30 3 * * 1' # понеділок, 03:30 UTC
+
+permissions:
+  contents: read
+
+concurrency:
+  group: semgrep-sast-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  SEMGREP_IMAGE: semgrep/semgrep:1.188.0@sha256:6b9720fe4840fd9469f9189ce61a8cfa5ff6200c786e7ef5a822c3ec58f880c8
+
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: csharp
+            rules: csharp/dotnet/security csharp/lang/security
+            targets: src
+
+    steps:
+      - name: Checkout application
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          path: app
+          persist-credentials: false
+
+      - name: Checkout pinned Semgrep rules
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: semgrep/semgrep-rules
+          ref: 8eb1ac1eaf0926a8b0434a68552f74edcda40db4
+          path: semgrep-rules
+          sparse-checkout: |
+            csharp
+          persist-credentials: false
+
+      - name: Analyze source and prepare SARIF
+        shell: bash
+        env:
+          RULE_DIRS: ${{ matrix.rules }}
+          SCAN_TARGETS: ${{ matrix.targets }}
+        run: |
+          set -euo pipefail
+
+          report_dir="$RUNNER_TEMP/semgrep-reports"
+          mkdir -p "$report_dir"
+          read -r -a dirs <<< "$RULE_DIRS"
+          read -r -a targets <<< "$SCAN_TARGETS"
+          configs=()
+          for dir in "${dirs[@]}"; do
+            test -d "$GITHUB_WORKSPACE/semgrep-rules/$dir"
+            configs+=(--config "/rules/$dir")
+          done
+          for target in "${targets[@]}"; do
+            test -d "$GITHUB_WORKSPACE/app/$target"
+          done
+
+          docker pull "$SEMGREP_IMAGE"
+          docker run --rm --network none --read-only --tmpfs /tmp \
+            --cap-drop ALL --security-opt no-new-privileges \
+            --user "$(id -u):$(id -g)" \
+            --workdir /repo \
+            -e HOME=/tmp \
+            -e GIT_CONFIG_COUNT=1 \
+            -e GIT_CONFIG_KEY_0=safe.directory \
+            -e GIT_CONFIG_VALUE_0=/repo \
+            -v "$GITHUB_WORKSPACE/app:/repo:ro" \
+            -v "$GITHUB_WORKSPACE/semgrep-rules:/rules:ro" \
+            -v "$report_dir:/reports" \
+            --entrypoint semgrep "$SEMGREP_IMAGE" scan \
+            --metrics=off --disable-version-check --quiet \
+            --sarif --output /reports/raw.sarif \
+            "${configs[@]}" "${targets[@]}"
+
+          # Публікуємо лише правила, рівні та розташування, без фрагментів коду.
+          jq '
+            (.runs[].results) |= map(
+              . as $result | {
+                ruleId,
+                level,
+                message: {text: ("Перевірте правило Semgrep: " + .ruleId)},
+                locations: [
+                  $result.locations[] | {
+                    physicalLocation: {
+                      artifactLocation: {uri: .physicalLocation.artifactLocation.uri},
+                      region: (.physicalLocation.region | {startLine, startColumn, endLine, endColumn}
+                        | with_entries(select(.value != null)))
+                    }
+                  }
+                ]
+              }
+            ) | del(.runs[].invocations, .runs[].artifacts)
+          ' "$report_dir/raw.sarif" > "$report_dir/semgrep.sarif"
+          count="$(jq '[.runs[].results[]] | length' "$report_dir/semgrep.sarif")"
+          printf '### Semgrep SAST\n\nЗнахідок для перевірки: **%s**. Деталі в SARIF-артефакті.\n' "$count" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload SARIF artifact
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: semgrep-${{ matrix.language }}-sarif
+          path: ${{ runner.temp }}/semgrep-reports/semgrep.sarif
+          if-no-files-found: error
+          retention-days: 14
