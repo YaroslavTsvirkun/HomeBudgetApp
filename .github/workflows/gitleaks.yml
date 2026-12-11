@@ -1,0 +1,84 @@
+name: Gitleaks
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: '30 4 * * 1' # понеділок, 04:30 UTC
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gitleaks-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GITLEAKS_IMAGE: ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+
+jobs:
+  secret-scan:
+    name: Gitleaks secret scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Run Gitleaks
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+
+          work_dir="$RUNNER_TEMP/gitleaks"
+          mkdir -p "$work_dir/policy" "$work_dir/reports"
+          # Вбудовані правила, без винятків із PR або іншого проєкту.
+          printf '[extend]\nuseDefault = true\n' > "$work_dir/policy/gitleaks.toml"
+          : > "$work_dir/policy/.gitleaksignore"
+
+          log_opts=HEAD
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            sha_re='^([0-9a-f]{40}|[0-9a-f]{64})$'
+            [[ "$BASE_SHA" =~ $sha_re && "$HEAD_SHA" =~ $sha_re ]]
+            git cat-file -e "$BASE_SHA^{commit}"
+            git cat-file -e "$HEAD_SHA^{commit}"
+            log_opts="$BASE_SHA..$HEAD_SHA"
+          fi
+
+          docker pull "${GITLEAKS_IMAGE}"
+          docker run --rm --network none --read-only --tmpfs /tmp \
+            --cap-drop ALL --security-opt no-new-privileges \
+            --user "$(id -u):$(id -g)" \
+            -e HOME=/tmp \
+            -e GIT_CONFIG_COUNT=1 \
+            -e GIT_CONFIG_KEY_0=safe.directory \
+            -e GIT_CONFIG_VALUE_0=/repo \
+            -v "$GITHUB_WORKSPACE:/repo:ro" \
+            -v "$work_dir/policy:/policy:ro" \
+            -v "$work_dir/reports:/reports" \
+            "${GITLEAKS_IMAGE}" git \
+            --redact=100 \
+            --log-opts="$log_opts" \
+            --config /policy/gitleaks.toml \
+            --gitleaks-ignore-path /policy \
+            --report-format sarif \
+            --report-path /reports/gitleaks.sarif \
+            /repo
+
+      - name: Upload redacted SARIF
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: gitleaks-sarif
+          path: ${{ runner.temp }}/gitleaks/reports/gitleaks.sarif
+          if-no-files-found: ignore
+          retention-days: 14
