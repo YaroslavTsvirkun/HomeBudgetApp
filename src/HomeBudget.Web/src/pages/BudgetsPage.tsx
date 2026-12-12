@@ -10,6 +10,7 @@ import { ActionButton, BudgetBar, Card, ConfirmButton, Field, Money, PageHeader,
 import { formatMonth, formatPercent } from "../lib/format";
 import { normalizeCurrency, parseAmount } from "../lib/input";
 import { addMonths, monthOf, today } from "../lib/period";
+import { readMonth, useFilterParams } from "../lib/searchParams";
 import { totalsByCurrency } from "../lib/totals";
 import { useHousehold } from "../session/household";
 
@@ -17,9 +18,13 @@ export function BudgetsPage() {
   const { household, canManage } = useHousehold();
   const invalidate = useInvalidate();
   const toasts = useToasts();
-  const [month, setMonth] = useState(() => monthOf(today()));
+  const { params, update } = useFilterParams();
+  const currentMonth = monthOf(today());
+  const month = readMonth(params, currentMonth);
   const [editing, setEditing] = useState<BudgetItem | "new" | null>(null);
-  const isCurrent = month === monthOf(today());
+  const isCurrent = month === currentMonth;
+  // Поточний місяць не записується в URL, тож посилання без параметра завжди відкриває поточний.
+  const setMonth = (next: string) => update({ month: next === currentMonth ? undefined : next });
 
   const status = useBudgetStatus(household.id, month);
 
@@ -47,7 +52,7 @@ export function BudgetsPage() {
         <button className="btn btn-ghost" onClick={() => setMonth(addMonths(month, -1))} aria-label="Попередній місяць">←</button>
         <strong>{formatMonth(month, true)}</strong>
         <button className="btn btn-ghost" onClick={() => setMonth(addMonths(month, 1))} aria-label="Наступний місяць">→</button>
-        {!isCurrent ? <ActionButton onClick={() => setMonth(monthOf(today()))}>Поточний</ActionButton> : null}
+        {!isCurrent ? <ActionButton onClick={() => setMonth(currentMonth)}>Поточний</ActionButton> : null}
         {data ? <span className="muted">Минуло {data.elapsedDays} з {data.daysInMonth} днів</span> : null}
       </div>
 

@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { formatDate, formatMonth, formatPercent, formatSchedule, plural } from "./format";
-import { addMonths, monthPeriod, presetPeriod } from "./period";
+import { addMonths, defaultPreset, monthPeriod, presetPeriod, resolvePeriod } from "./period";
+import { flagParam, mergeParams, periodChoiceParams, readEnum, readFlag, readId, readMonth, readPeriodChoice } from "./searchParams";
 import { messageFor } from "./errors";
 import { normalizeCurrency, optionalText, parseAmount } from "./input";
 import { totalsByCurrency } from "./totals";
-import { RecurrenceFrequency } from "../api/types";
+import { CategoryKind, RecurrenceFrequency } from "../api/types";
 
 describe("format", () => {
   it("formats ISO dates without time-zone shifts", () => {
@@ -92,5 +93,47 @@ describe("totals", () => {
       t.sum += item.amount;
     });
     expect(totals).toEqual([{ currency: "UAH", totals: { sum: 150 } }, { currency: "EUR", totals: { sum: 5 } }]);
+  });
+});
+
+describe("search params", () => {
+  const read = (query: string) => readPeriodChoice(new URLSearchParams(query));
+
+  it("reads a preset or a custom range of the period filter", () => {
+    expect(read("")).toBe(defaultPreset);
+    expect(read("period=lastMonth")).toBe("lastMonth");
+    expect(read("from=2026-01-05&to=2026-02-10&period=lastMonth")).toEqual({ from: "2026-01-05", to: "2026-02-10" });
+  });
+
+  it("falls back to the default preset for broken values", () => {
+    expect(read("period=nextCentury")).toBe(defaultPreset);
+    expect(read("from=2026-02-30&to=2026-03-01")).toBe(defaultPreset);
+    expect(read("from=2026-03-10&to=2026-03-01")).toBe(defaultPreset);
+    expect(read("from=2026-03-10")).toBe(defaultPreset);
+  });
+
+  it("writes the period choice back and keeps the default preset out of the URL", () => {
+    const params = new URLSearchParams("kind=Income&from=2026-01-01&to=2026-01-31");
+    expect(mergeParams(params, periodChoiceParams("thisYear")).toString()).toBe("kind=Income&period=thisYear");
+    expect(mergeParams(params, periodChoiceParams(defaultPreset)).toString()).toBe("kind=Income");
+    expect(read(mergeParams(params, periodChoiceParams({ from: "2026-05-01", to: "2026-05-15" })).toString()))
+      .toEqual({ from: "2026-05-01", to: "2026-05-15" });
+  });
+
+  it("reads months, enumerations, identifiers and flags", () => {
+    const params = new URLSearchParams("month=2026-13&kind=Expense&mode=Other&category=0198a6b1-2c3d-7e4f-8a9b-0c1d2e3f4a5b&bad=x&deleted=1");
+    expect(readMonth(params, "2026-12")).toBe("2026-12");
+    expect(readMonth(new URLSearchParams("month=2025-07"), "2026-12")).toBe("2025-07");
+    expect(readEnum(params, "kind", CategoryKind)).toBe(CategoryKind.Expense);
+    expect(readEnum(params, "mode", CategoryKind)).toBeUndefined();
+    expect(readId(params, "category")).toBe("0198a6b1-2c3d-7e4f-8a9b-0c1d2e3f4a5b");
+    expect(readId(params, "bad")).toBe("");
+    expect(readFlag(params, "deleted")).toBe(true);
+    expect(mergeParams(params, { deleted: flagParam(false), bad: undefined, month: "" }).has("deleted")).toBe(false);
+  });
+
+  it("resolves presets relative to today and keeps custom ranges", () => {
+    expect(resolvePeriod("lastMonth", "2026-03-15")).toEqual({ from: "2026-02-01", to: "2026-02-28" });
+    expect(resolvePeriod({ from: "2026-01-01", to: "2026-01-02" })).toEqual({ from: "2026-01-01", to: "2026-01-02" });
   });
 });

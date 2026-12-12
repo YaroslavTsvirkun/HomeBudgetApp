@@ -1,21 +1,24 @@
-import { useState } from "react";
 import { useCategoryReport, useSummary, useTrend } from "../api/queries";
 import { CategoryKind } from "../api/types";
 import { ShareChart, TrendChart, palette } from "../components/charts";
 import { KindSwitch, PeriodFilter } from "../components/domain";
 import { Card, DataTable, Money, Note, PageHeader, QueryState, Segmented } from "../components/ui";
 import { formatDate, formatMonth, formatPercent } from "../lib/format";
-import { addMonths, defaultPeriod, monthOf, monthPeriod, today } from "../lib/period";
+import { addMonths, monthOf, monthPeriod, resolvePeriod, today } from "../lib/period";
+import { periodChoiceParams, readEnum, readPeriodChoice, useFilterParams } from "../lib/searchParams";
 import { useHousehold } from "../session/household";
 
-const trendRanges = ["6", "12", "24", "36"] as const;
-type TrendRange = (typeof trendRanges)[number];
+const TrendRange = { Half: "6", Year: "12", TwoYears: "24", ThreeYears: "36" } as const;
+type TrendRange = (typeof TrendRange)[keyof typeof TrendRange];
+const trendRanges = Object.values(TrendRange);
 
 export function ReportsPage() {
   const { household } = useHousehold();
-  const [range, setRange] = useState<TrendRange>("12");
-  const [period, setPeriod] = useState(defaultPeriod);
-  const [kind, setKind] = useState<CategoryKind>(CategoryKind.Expense);
+  const { params, update } = useFilterParams();
+  const range = readEnum(params, "months", TrendRange) ?? TrendRange.Year;
+  const periodChoice = readPeriodChoice(params);
+  const period = resolvePeriod(periodChoice);
+  const kind = readEnum(params, "kind", CategoryKind) ?? CategoryKind.Expense;
 
   const currentMonth = monthOf(today());
   const trendPeriod = { from: monthPeriod(addMonths(currentMonth, -(Number(range) - 1))).from, to: monthPeriod(currentMonth).to };
@@ -30,7 +33,7 @@ export function ReportsPage() {
 
       <Card
         title="Помісячна динаміка"
-        actions={<Segmented value={range} options={trendRanges.map((r) => ({ value: r, label: `${r} міс.` }))} onChange={setRange} />}
+        actions={<Segmented value={range} options={trendRanges.map((r) => ({ value: r, label: `${r} міс.` }))} onChange={(r: TrendRange) => update({ months: r === TrendRange.Year ? undefined : r })} />}
       >
         <QueryState query={trend} isEmpty={(d) => d.currencies.length === 0} empty="За цей період операцій немає." />
         {trend.data?.currencies.map((c) => (
@@ -48,7 +51,7 @@ export function ReportsPage() {
 
       <Card>
         <div className="filters">
-          <PeriodFilter period={period} onChange={setPeriod} />
+          <PeriodFilter value={periodChoice} onChange={(choice) => update(periodChoiceParams(choice))} />
         </div>
       </Card>
 
@@ -69,7 +72,7 @@ export function ReportsPage() {
         ) : null}
       </Card>
 
-      <Card title="Структура за категоріями" actions={<KindSwitch value={kind} onChange={setKind} plural />}>
+      <Card title="Структура за категоріями" actions={<KindSwitch value={kind} onChange={(k) => update({ kind: k === CategoryKind.Expense ? undefined : k })} plural />}>
         <QueryState
           query={breakdown}
           isEmpty={(d) => d.currencies.length === 0}

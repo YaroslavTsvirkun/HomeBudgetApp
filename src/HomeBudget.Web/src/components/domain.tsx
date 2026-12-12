@@ -1,7 +1,7 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { CategoryKind, PaymentMethod, type Category } from "../api/types";
 import { kindLabels, kindPluralLabels, paymentLabels } from "../lib/format";
-import { defaultPreset, presetKeys, presetLabels, presetPeriod, type Period, type PresetKey } from "../lib/period";
+import { presetKeys, presetLabels, resolvePeriod, type Period, type PeriodChoice, type PresetKey } from "../lib/period";
 import { sortAsTree } from "../session/household";
 import { EnumSelect } from "./forms";
 import { Field, Money, Segmented } from "./ui";
@@ -56,29 +56,34 @@ export function PaymentMethodSelect({ id, value, onChange }: { id: string; value
 }
 
 /**
- * Готові періоди та довільний діапазон. Сам період зберігає сторінка й починає його з defaultPeriod(),
- * що відповідає пресету, обраному тут спочатку.
+ * Готові періоди та довільний діапазон. Компонент повністю контрольований: вибір (пресет чи діапазон)
+ * зберігає сторінка, тож обраний пресет завжди відповідає показаному періоду.
  */
-export function PeriodFilter({ period, onChange }: { period: Period; onChange: (period: Period) => void }) {
-  const [preset, setPreset] = useState<PresetKey | "custom">(defaultPreset);
+export function PeriodFilter({ value, onChange }: { value: PeriodChoice; onChange: (choice: PeriodChoice) => void }) {
+  const selected: PresetKey | "custom" = typeof value === "string" ? value : "custom";
   return (
     <>
       <Segmented
-        value={preset}
+        value={selected}
         options={[...presetKeys.map((k) => ({ value: k, label: presetLabels[k] })), { value: "custom" as const, label: "Період…" }]}
-        onChange={(p) => {
-          setPreset(p);
-          if (p !== "custom") {
-            onChange(presetPeriod(p));
-          }
-        }}
+        // Власний діапазон починається з дат, показаних зараз.
+        onChange={(p) => onChange(p === "custom" ? resolvePeriod(value) : p)}
       />
-      {preset === "custom" ? (
+      {typeof value === "string" ? null : (
         <div className="row compact">
-          <Field label="З">{(id) => <input id={id} type="date" value={period.from} onChange={(e) => onChange({ ...period, from: e.target.value })} />}</Field>
-          <Field label="По">{(id) => <input id={id} type="date" value={period.to} onChange={(e) => onChange({ ...period, to: e.target.value })} />}</Field>
+          <Field label="З">{(id) => <input id={id} type="date" value={value.from} onChange={(e) => onChange(withFrom(value, e.target.value))} />}</Field>
+          <Field label="По">{(id) => <input id={id} type="date" value={value.to} onChange={(e) => onChange(withTo(value, e.target.value))} />}</Field>
         </div>
-      ) : null}
+      )}
     </>
   );
+}
+
+// Очищене поле дати не змінює діапазон, а дата за межами іншого кінця зсуває і його, тож діапазон лишається коректним.
+function withFrom(period: Period, from: string): Period {
+  return from ? { from, to: from > period.to ? from : period.to } : period;
+}
+
+function withTo(period: Period, to: string): Period {
+  return to ? { from: to < period.from ? to : period.from, to } : period;
 }

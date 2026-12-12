@@ -45,8 +45,18 @@ export const presetLabels: Record<PresetKey, string> = {
 /** Пресет, обраний під час відкриття сторінки з фільтром періоду. */
 export const defaultPreset: PresetKey = "thisMonth";
 
-export function defaultPeriod(): Period {
-  return presetPeriod(defaultPreset);
+export function isPresetKey(value: string): value is PresetKey {
+  return presetKeys.some((key) => key === value);
+}
+
+/**
+ * Вибір у фільтрі періоду: назва пресету або власний діапазон. Пресет зберігається назвою, а не датами,
+ * тож «Минулий місяць» і через місяць означає минулий місяць.
+ */
+export type PeriodChoice = PresetKey | Period;
+
+export function resolvePeriod(choice: PeriodChoice, now: string = today()): Period {
+  return typeof choice === "string" ? presetPeriod(choice, now) : choice;
 }
 
 export function presetPeriod(key: PresetKey, now: string = today()): Period {

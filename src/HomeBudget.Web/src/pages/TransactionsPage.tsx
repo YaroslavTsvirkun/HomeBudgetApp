@@ -9,7 +9,8 @@ import { TransactionForm } from "../components/TransactionForm";
 import { useToasts } from "../components/Toasts";
 import { ActionButton, Badge, Card, ConfirmButton, DataTable, Field, Note, PageHeader, QueryState, SubText } from "../components/ui";
 import { formatDate, formatMoney, kindPluralLabels, paymentLabels } from "../lib/format";
-import { defaultPeriod } from "../lib/period";
+import { resolvePeriod } from "../lib/period";
+import { flagParam, periodChoiceParams, readEnum, readFlag, readId, readPeriodChoice, useFilterParams } from "../lib/searchParams";
 import { totalsByCurrency } from "../lib/totals";
 import { useHousehold } from "../session/household";
 
@@ -27,10 +28,12 @@ export function TransactionsPage() {
   const toasts = useToasts();
   const categories = useCategories(household.id, true);
 
-  const [period, setPeriod] = useState(defaultPeriod);
-  const [kind, setKind] = useState<KindFilter>("all");
-  const [categoryId, setCategoryId] = useState("");
-  const [deleted, setDeleted] = useState(false);
+  const { params, update } = useFilterParams();
+  const periodChoice = readPeriodChoice(params);
+  const period = resolvePeriod(periodChoice);
+  const kind: KindFilter = readEnum(params, "kind", CategoryKind) ?? "all";
+  const categoryId = readId(params, "category");
+  const deleted = readFlag(params, "deleted");
   const [editing, setEditing] = useState<Transaction | "new" | null>(null);
 
   const filter = { from: period.from, to: period.to, kind: kind === "all" ? undefined : kind, categoryId: categoryId || undefined, deleted, take: pageSize };
@@ -68,10 +71,10 @@ export function TransactionsPage() {
 
       <Card>
         <div className="filters">
-          <PeriodFilter period={period} onChange={setPeriod} />
+          <PeriodFilter value={periodChoice} onChange={(choice) => update(periodChoiceParams(choice))} />
           <div className="row compact">
             <Field label="Тип">
-              {(id) => <EnumSelect id={id} value={kind} values={kindFilters} labels={kindFilterLabels} onChange={(k) => { setKind(k); setCategoryId(""); }} />}
+              {(id) => <EnumSelect id={id} value={kind} values={kindFilters} labels={kindFilterLabels} onChange={(k) => update({ kind: k === "all" ? undefined : k, category: undefined })} />}
             </Field>
             <Field label="Категорія">
               {(id) => (
@@ -81,13 +84,13 @@ export function TransactionsPage() {
                   kind={kind === "all" ? undefined : kind}
                   includeArchived
                   value={categoryId}
-                  onChange={setCategoryId}
+                  onChange={(id) => update({ category: id })}
                   placeholder="Усі категорії"
                 />
               )}
             </Field>
             <label className="checkbox">
-              <input type="checkbox" checked={deleted} onChange={(e) => setDeleted(e.target.checked)} /> Показати видалені
+              <input type="checkbox" checked={deleted} onChange={(e) => update({ deleted: flagParam(e.target.checked) })} /> Показати видалені
             </label>
           </div>
         </div>
