@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { ApiError } from "../api/client";
 import type { BudgetItem, BudgetState } from "../api/types";
 import { budgetStateLabels, formatMoney } from "../lib/format";
@@ -155,23 +155,59 @@ export function ActionButton({ onClick, children, disabled }: { onClick: () => v
   return <button type="button" className="btn btn-ghost btn-small" onClick={onClick} disabled={disabled}>{children}</button>;
 }
 
+/**
+ * Модальний діалог на нативному <dialog>: браузер утримує фокус усередині й робить решту сторінки недоступною,
+ * а після закриття фокус повертається на елемент, що відкрив діалог. Діалог показаний, поки компонент змонтований.
+ */
 export function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+    const dialog = ref.current;
+    if (!dialog) {
+      return;
+    }
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    dialog.showModal();
+    // Фокус одразу на першому полі форми, а не на кнопці закриття в заголовку.
+    dialog.querySelector<HTMLElement>("input, select, textarea")?.focus();
+    return () => {
+      dialog.close();
+      // React прибирає <dialog> зі сторінки раніше, ніж браузер повернув би фокус сам, тож повертаємо його явно.
+      if (opener?.isConnected) {
+        opener.focus();
+      }
+    };
+  }, []);
 
   return (
-    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className={`modal ${wide ? "modal-wide" : ""}`} role="dialog" aria-modal="true" aria-label={title}>
+    <dialog
+      ref={ref}
+      className={`modal ${wide ? "modal-wide" : ""}`}
+      aria-labelledby={titleId}
+      // Esc: браузер закрив би діалог сам, але відкритість діалогу визначає сторінка.
+      onCancel={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
+      // Натискання на затемнений фон потрапляє на сам <dialog>, бо весь вміст лежить у .modal-body.
+      // preventDefault не дає браузеру після закриття перевести фокус на body замість кнопки, що відкрила діалог.
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) {
+          e.preventDefault();
+          onClose();
+        }
+      }}
+    >
+      <div className="modal-body">
         <div className="modal-header">
-          <h2>{title}</h2>
+          <h2 id={titleId}>{title}</h2>
           <button type="button" className="icon-button" onClick={onClose} aria-label="Закрити">×</button>
         </div>
         {children}
       </div>
-    </div>
+    </dialog>
   );
 }
 
@@ -215,7 +251,7 @@ export function Segmented<T extends string>({ value, options, onChange }: { valu
   return (
     <div className="segmented" role="group">
       {options.map((o) => (
-        <button key={o.value} type="button" className={o.value === value ? "active" : ""} onClick={() => onChange(o.value)}>
+        <button key={o.value} type="button" className={o.value === value ? "active" : ""} aria-pressed={o.value === value} onClick={() => onChange(o.value)}>
           {o.label}
         </button>
       ))}

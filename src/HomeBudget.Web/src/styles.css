@@ -115,15 +115,17 @@ input[type="range"] { padding: 0; accent-color: var(--accent); }
 .tone-bad, .state-Exceeded.badge { background: #fbe7e5; color: var(--bad); }
 .tone-info { background: #e6eefa; color: var(--info); }
 .toasts { position: fixed; right: 1.2rem; bottom: 1.2rem; display: flex; flex-direction: column; gap: 0.5rem; z-index: 60; max-width: 380px; }
-.toast { background: #fff; border-left: 4px solid var(--accent); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.14); border-radius: 8px; padding: 0.7rem 0.9rem; display: flex; flex-direction: column; gap: 0.15rem; cursor: pointer; font-size: 0.92rem; }
+.toast { background: #fff; border-left: 4px solid var(--accent); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.14); border-radius: 8px; padding: 0.7rem 0.9rem; display: flex; gap: 0.5rem; font-size: 0.92rem; align-items: flex-start; }
+.toast-text { display: flex; flex-direction: column; gap: 0.15rem; flex: 1; }
 .toast-warning { border-left-color: var(--warn); }
 .toast-error { border-left-color: var(--bad); }
 .toast-info { border-left-color: var(--info); }
 
 /* ---------- модальне вікно ---------- */
-.modal-backdrop { position: fixed; inset: 0; background: rgba(20, 30, 25, 0.4); display: grid; place-items: center; z-index: 50; padding: 1rem; }
-.modal { background: #fff; border-radius: 12px; width: min(520px, 100%); padding: 1.1rem 1.25rem 1.25rem; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.25); max-height: 92vh; overflow: auto; }
-.modal-wide { width: min(760px, 100%); }
+.modal { background: #fff; border: none; border-radius: 12px; width: min(520px, calc(100% - 2rem)); padding: 0; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.25); max-height: 92vh; overflow: auto; color: inherit; }
+.modal::backdrop { background: rgba(20, 30, 25, 0.4); }
+.modal-body { padding: 1.1rem 1.25rem 1.25rem; }
+.modal-wide { width: min(760px, calc(100% - 2rem)); }
 .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.8rem; }
 
 /* ---------- таблиці ---------- */

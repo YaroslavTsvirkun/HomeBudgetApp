@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 type Tone = "success" | "warning" | "error" | "info";
 
@@ -20,17 +20,31 @@ let nextId = 1;
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
+  // Таймери автоматичного закриття; скасовуються, коли сповіщення закривають раніше або провайдер зникає.
+  const timers = useRef(new Map<number, ReturnType<typeof setTimeout>>());
 
-  const dismiss = useCallback((id: number) => setToasts((list) => list.filter((t) => t.id !== id)), []);
+  const dismiss = useCallback((id: number) => {
+    clearTimeout(timers.current.get(id));
+    timers.current.delete(id);
+    setToasts((list) => list.filter((t) => t.id !== id));
+  }, []);
 
   const show = useCallback(
     (tone: Tone, title: string, text?: string) => {
       const id = nextId++;
       setToasts((list) => [...list, { id, tone, title, text }]);
-      setTimeout(() => dismiss(id), tone === "warning" || tone === "error" ? 9000 : 4000);
+      timers.current.set(id, setTimeout(() => dismiss(id), tone === "warning" || tone === "error" ? 9000 : 4000));
     },
     [dismiss],
   );
+
+  useEffect(() => {
+    const pending = timers.current;
+    return () => {
+      pending.forEach((timer) => clearTimeout(timer));
+      pending.clear();
+    };
+  }, []);
 
   const api = useMemo<ToastApi>(() => ({ show, failed: (title) => (error) => show("error", title, error.message) }), [show]);
 
@@ -39,9 +53,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       <div className="toasts" aria-live="polite">
         {toasts.map((t) => (
-          <div key={t.id} className={`toast toast-${t.tone}`} onClick={() => dismiss(t.id)}>
-            <strong>{t.title}</strong>
-            {t.text ? <span>{t.text}</span> : null}
+          <div key={t.id} className={`toast toast-${t.tone}`} role={t.tone === "error" ? "alert" : undefined}>
+            <div className="toast-text">
+              <strong>{t.title}</strong>
+              {t.text ? <span>{t.text}</span> : null}
+            </div>
+            <button type="button" className="icon-button" onClick={() => dismiss(t.id)} aria-label="Закрити сповіщення">×</button>
           </div>
         ))}
       </div>
