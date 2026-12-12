@@ -14,17 +14,19 @@ interface SessionValue {
 
 const SessionContext = createContext<SessionValue | null>(null);
 
+// Клієнт API читає поточного користувача під час кожного запиту. Провайдер реєструється один раз, поза рендером:
+// значення береться зі збереженої сесії й змінюється лише разом із нею, у функції update нижче.
+let currentUserId = loadSession().currentId;
+setUserIdProvider(() => currentUserId);
+
 export function SessionProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const [session, setSession] = useState(() => loadSession());
 
-  // The provider is read on every request, so it always sees the latest session.
-  setUserIdProvider(() => session.currentId);
-
   const update = useCallback(
     (next: ReturnType<typeof loadSession>) => {
       saveSession(next);
-      setUserIdProvider(() => next.currentId);
+      currentUserId = next.currentId;
       queryClient.clear();
       setSession(next);
     },

@@ -61,12 +61,12 @@ export function CategoriesPage() {
                     {canManage ? (
                       <span className="actions">
                         {category.isArchived ? (
-                          <ActionButton onClick={() => restore.mutate(category.id)}>Відновити</ActionButton>
+                          <ActionButton onClick={() => restore.mutate(category.id)} disabled={restore.isPending && restore.variables === category.id}>Відновити</ActionButton>
                         ) : (
                           <>
                             {depth === 0 ? <ActionButton onClick={() => setEditing({ kind, parentId: category.id })}>+ Під</ActionButton> : null}
                             <ActionButton onClick={() => setEditing({ kind, category })}>Змінити</ActionButton>
-                            <ConfirmButton confirmText="В архів?" onConfirm={() => archive.mutate(category.id)}>Архівувати</ConfirmButton>
+                            <ConfirmButton confirmText="В архів?" onConfirm={() => archive.mutate(category.id)} disabled={archive.isPending && archive.variables === category.id}>Архівувати</ConfirmButton>
                           </>
                         )}
                       </span>

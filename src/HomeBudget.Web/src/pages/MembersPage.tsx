@@ -67,7 +67,7 @@ export function MembersPage() {
       <PageHeader
         title="Учасники"
         subtitle="Хто веде цей бюджет і з якими правами"
-        actions={<ConfirmButton className="btn" confirmText="Точно вийти?" onConfirm={() => leave.mutate()}>Вийти з домогосподарства</ConfirmButton>}
+        actions={<ConfirmButton className="btn" confirmText="Точно вийти?" onConfirm={() => leave.mutate()} disabled={leave.isPending}>Вийти з домогосподарства</ConfirmButton>}
       />
 
       <Card>
@@ -93,7 +93,7 @@ export function MembersPage() {
                 {canManage ? (
                   <td className="actions">
                     {m.userId !== account.id ? (
-                      <ConfirmButton confirmText="Виключити?" onConfirm={() => remove.mutate(m.userId)}>Виключити</ConfirmButton>
+                      <ConfirmButton confirmText="Виключити?" onConfirm={() => remove.mutate(m.userId)} disabled={remove.isPending && remove.variables === m.userId}>Виключити</ConfirmButton>
                     ) : null}
                   </td>
                 ) : null}

@@ -87,7 +87,7 @@ export function BudgetsPage() {
             {canManage ? (
               <div className="card-actions">
                 <ActionButton onClick={() => setEditing(b)}>Змінити</ActionButton>
-                <ConfirmButton confirmText="Видалити ліміт?" onConfirm={() => remove.mutate(b.budgetId)}>Видалити</ConfirmButton>
+                <ConfirmButton confirmText="Видалити ліміт?" onConfirm={() => remove.mutate(b.budgetId)} disabled={remove.isPending && remove.variables === b.budgetId}>Видалити</ConfirmButton>
               </div>
             ) : null}
           </Card>

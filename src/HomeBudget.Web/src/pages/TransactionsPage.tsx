@@ -137,11 +137,11 @@ export function TransactionsPage() {
                 {canWrite ? (
                   <td className="actions">
                     {t.isDeleted ? (
-                      <ActionButton onClick={() => restore.mutate(t.id)}>Відновити</ActionButton>
+                      <ActionButton onClick={() => restore.mutate(t.id)} disabled={restore.isPending && restore.variables === t.id}>Відновити</ActionButton>
                     ) : (
                       <>
                         <ActionButton onClick={() => setEditing(t)}>Змінити</ActionButton>
-                        <ConfirmButton confirmText="Видалити?" onConfirm={() => remove.mutate(t.id)}>Видалити</ConfirmButton>
+                        <ConfirmButton confirmText="Видалити?" onConfirm={() => remove.mutate(t.id)} disabled={remove.isPending && remove.variables === t.id}>Видалити</ConfirmButton>
                       </>
                     )}
                   </td>

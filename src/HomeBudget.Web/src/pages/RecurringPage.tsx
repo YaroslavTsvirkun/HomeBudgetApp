@@ -56,6 +56,8 @@ export function RecurringPage() {
   });
 
   const canEdit = (t: RecurringItem) => canWrite && (canManage || t.ownerId === account.id);
+  /** Шаблон, для якого ще виконується пауза, відновлення чи видалення; його кнопки чекають на результат. */
+  const busy = (t: RecurringItem) => action.isPending && action.variables.id === t.id;
 
   return (
     <>
@@ -117,10 +119,10 @@ export function RecurringPage() {
                 <td className="actions">
                   {canEdit(t) ? (
                     <>
-                      {t.state === TemplateState.Active ? <ActionButton onClick={() => action.mutate({ id: t.id, kind: "pause" })}>Пауза</ActionButton> : null}
-                      {t.state === TemplateState.Paused ? <ActionButton onClick={() => action.mutate({ id: t.id, kind: "resume" })}>Відновити</ActionButton> : null}
-                      <ActionButton onClick={() => setEditing(t)}>Змінити</ActionButton>
-                      <ConfirmButton confirmText="Видалити?" onConfirm={() => action.mutate({ id: t.id, kind: "remove" })}>Видалити</ConfirmButton>
+                      {t.state === TemplateState.Active ? <ActionButton onClick={() => action.mutate({ id: t.id, kind: "pause" })} disabled={busy(t)}>Пауза</ActionButton> : null}
+                      {t.state === TemplateState.Paused ? <ActionButton onClick={() => action.mutate({ id: t.id, kind: "resume" })} disabled={busy(t)}>Відновити</ActionButton> : null}
+                      <ActionButton onClick={() => setEditing(t)} disabled={busy(t)}>Змінити</ActionButton>
+                      <ConfirmButton confirmText="Видалити?" onConfirm={() => action.mutate({ id: t.id, kind: "remove" })} disabled={busy(t)}>Видалити</ConfirmButton>
                     </>
                   ) : null}
                 </td>
@@ -166,17 +168,31 @@ function RecurringForm({ household, template, onClose }: { household: Household;
       };
       if (editing) {
         await recurringApi.update(household.id, template.id, common);
-        return null;
+        return false;
       }
       await recurringApi.create(household.id, { ...common, frequency, interval: Number(every), startsOn, endsOn: endsOn || null });
-      // The server books occurrences only when templates are processed; catch up on dates already due right away.
-      return startsOn <= today() ? recurringApi.process(household.id) : null;
+      // Сервер вносить операції лише під час обробки шаблонів; дати, що вже настали, дозаповнюються після збереження.
+      return startsOn <= today();
     },
-    onSuccess: async (processed) => {
-      await invalidate.household(household.id);
-      const created = processed?.transactionsCreated ?? 0;
-      toasts.show("success", editing ? "Шаблон змінено" : "Шаблон створено", created > 0 ? `Внесено операцій за минулі дати: ${created}.` : undefined);
+    onSuccess: async (catchUp) => {
+      // Тут шаблон уже збережено: спершу закриваємо форму, щоб збій дозаповнення не призвів до повторного збереження.
       onClose();
+      toasts.show("success", editing ? "Шаблон змінено" : "Шаблон створено");
+      if (catchUp) {
+        try {
+          const processed = await recurringApi.process(household.id);
+          if (processed.transactionsCreated > 0) {
+            toasts.show("success", `Внесено операцій за минулі дати: ${processed.transactionsCreated}`);
+          }
+        } catch (error) {
+          toasts.show(
+            "warning",
+            "Не вдалося внести операції за минулі дати",
+            `${error instanceof Error ? error.message : String(error)} Натисніть «Згенерувати належні», щоб повторити.`,
+          );
+        }
+      }
+      await invalidate.household(household.id);
     },
   });
 
