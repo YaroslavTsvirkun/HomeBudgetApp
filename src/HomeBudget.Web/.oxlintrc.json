@@ -1,0 +1,37 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "unicorn", "oxc", "import", "react", "jsx-a11y", "vitest"],
+  "jsPlugins": ["@tanstack/eslint-plugin-query"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error",
+    "perf": "error"
+  },
+  "env": {
+    "browser": true,
+    "es2024": true
+  },
+  "rules": {
+    "@tanstack/query/exhaustive-deps": "error",
+    "@tanstack/query/no-rest-destructuring": "error",
+    "@tanstack/query/stable-query-client": "error",
+    "@tanstack/query/no-unstable-deps": "error",
+    "@tanstack/query/infinite-query-property-order": "error",
+    "@tanstack/query/no-void-query-fn": "error",
+    "@tanstack/query/mutation-property-order": "error",
+    "react/rules-of-hooks": "error",
+    "react/exhaustive-deps": "error",
+    "react/react-in-jsx-scope": "off",
+    "typescript/no-explicit-any": "error",
+    "typescript/consistent-type-imports": "error",
+    "import/no-cycle": "error",
+    "eqeqeq": "error",
+    "no-console": ["error", { "allow": ["error"] }],
+    "import/no-unassigned-import": ["error", { "allow": ["**/*.css"] }],
+    // Смуга бюджету малює прогноз поверх заповнення, тож <progress> не підходить; перемикач — група кнопок, а не поля форми для <fieldset>.
+    "jsx-a11y/prefer-tag-over-role": "off",
+    // Клік по тлу й Esc закривають модальний <dialog>.
+    "jsx-a11y/no-noninteractive-element-interactions": ["error", { "dialog": ["onMouseDown", "onCancel"] }]
+  },
+  "ignorePatterns": ["dist", "node_modules"]
+}

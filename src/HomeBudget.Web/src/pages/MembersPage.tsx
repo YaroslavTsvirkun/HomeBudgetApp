@@ -73,7 +73,7 @@ export function MembersPage() {
       <Card>
         <QueryState query={members} />
         {members.data ? (
-          <DataTable head={<><th>Учасник</th><th>E-mail</th><th>Роль</th><th>Приєднався</th>{canManage ? <th /> : null}</>}>
+          <DataTable head={<><th>Учасник</th><th>E-mail</th><th>Роль</th><th>Приєднався</th>{canManage ? <th aria-label="Дії" /> : null}</>}>
             {members.data.map((m) => (
               <tr key={m.userId}>
                 <td><Avatar name={m.displayName} small /> {m.displayName}{m.userId === account.id ? <small className="muted"> (ви)</small> : null}</td>

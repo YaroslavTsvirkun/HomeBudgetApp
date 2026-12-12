@@ -35,12 +35,13 @@ export interface CategoryNode {
   depth: number;
 }
 
+const byName = (a: Category, b: Category) => a.name.localeCompare(b.name, "uk");
+
 /** Категорії, впорядковані деревом: за кожною батьківською йдуть її дочірні. */
 export function sortAsTree(categories: Category[]): CategoryNode[] {
-  const byName = (a: Category, b: Category) => a.name.localeCompare(b.name, "uk");
-  const roots = categories.filter((c) => !c.parentId || !categories.some((p) => p.id === c.parentId)).sort(byName);
-  return roots.flatMap((root) => [
-    { category: root, depth: 0 },
-    ...categories.filter((c) => c.parentId === root.id).sort(byName).map((child) => ({ category: child, depth: 1 })),
-  ]);
+  const roots = categories.filter((c) => !c.parentId || !categories.some((p) => p.id === c.parentId)).toSorted(byName);
+  return roots.flatMap((root) => {
+    const children = categories.filter((c) => c.parentId === root.id).toSorted(byName);
+    return [root, ...children].map((category, index): CategoryNode => ({ category, depth: index === 0 ? 0 : 1 }));
+  });
 }

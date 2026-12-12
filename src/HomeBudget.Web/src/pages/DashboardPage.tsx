@@ -26,8 +26,7 @@ export function DashboardPage() {
   const mainBalance = balances.find((b) => b.currency === household.baseCurrency) ?? balances[0];
   const mainTrend = trend.data?.currencies.find((c) => c.currency === household.baseCurrency) ?? trend.data?.currencies[0];
   const attention = (budgets.data?.budgets ?? [])
-    .slice()
-    .sort((a, b) => b.usedPercent - a.usedPercent)
+    .toSorted((a, b) => b.usedPercent - a.usedPercent)
     .slice(0, 5);
 
   return (

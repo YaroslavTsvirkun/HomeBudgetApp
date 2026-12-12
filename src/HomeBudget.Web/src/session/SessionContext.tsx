@@ -57,10 +57,10 @@ export function useSession(): SessionValue {
 
 /** Виходить із акаунта й повертає на сторінку входу. */
 export function useSignOut(): () => void {
-  const { signOut } = useSession();
+  const session = useSession();
   const navigate = useNavigate();
   return () => {
-    signOut();
+    session.signOut();
     navigate("/login");
   };
 }

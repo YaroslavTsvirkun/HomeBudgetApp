@@ -96,9 +96,9 @@ describe("totals", () => {
   });
 });
 
-describe("search params", () => {
-  const read = (query: string) => readPeriodChoice(new URLSearchParams(query));
+const read = (query: string) => readPeriodChoice(new URLSearchParams(query));
 
+describe("search params", () => {
   it("reads a preset or a custom range of the period filter", () => {
     expect(read("")).toBe(defaultPreset);
     expect(read("period=lastMonth")).toBe("lastMonth");

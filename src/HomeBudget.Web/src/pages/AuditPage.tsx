@@ -45,7 +45,7 @@ export function AuditPage() {
       <Card>
         <QueryState query={audit} empty="Записів немає." />
         {audit.data && audit.data.length > 0 ? (
-          <DataTable head={<><th>Час</th><th>Хто</th><th>Дія</th><th>Об’єкт</th><th>Підпис</th><th /></>}>
+          <DataTable head={<><th>Час</th><th>Хто</th><th>Дія</th><th>Об’єкт</th><th>Підпис</th><th aria-label="Дії" /></>}>
             {audit.data.map((e) => (
               <AuditRow key={e.id} entry={e} actor={nameOf(e.actorId)} open={open === e.id} onToggle={() => setOpen(open === e.id ? null : e.id)} />
             ))}

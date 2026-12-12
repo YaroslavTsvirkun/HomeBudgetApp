@@ -103,7 +103,7 @@ export function RecurringPage() {
                 <th className="num">Сума</th>
                 <th className="num">На місяць</th>
                 <th>Стан</th>
-                <th />
+                <th aria-label="Дії" />
               </>
             }
           >

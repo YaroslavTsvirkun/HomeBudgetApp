@@ -84,7 +84,7 @@ export function TransactionsPage() {
                   kind={kind === "all" ? undefined : kind}
                   includeArchived
                   value={categoryId}
-                  onChange={(id) => update({ category: id })}
+                  onChange={(selected) => update({ category: selected })}
                   placeholder="Усі категорії"
                 />
               )}
@@ -118,7 +118,7 @@ export function TransactionsPage() {
                 <th>Оплата</th>
                 <th>Вніс</th>
                 <th className="num">Сума</th>
-                {canWrite ? <th /> : null}
+                {canWrite ? <th aria-label="Дії" /> : null}
               </>
             }
           >
