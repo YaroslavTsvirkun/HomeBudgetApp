@@ -11,9 +11,14 @@ var migrations = builder.AddDotnetProject("migrations", "../HomeBudget.Migration
     .WithReference(database)
     .WaitFor(database);
 
-builder.AddDotnetProject("api", "../HomeBudget.Api/HomeBudget.Api.csproj")
+var api = builder.AddDotnetProject("api", "../HomeBudget.Api/HomeBudget.Api.csproj")
     .WithReference(database)
     .WaitForCompletion(migrations)
+    .WithExternalHttpEndpoints();
+
+builder.AddViteApp("web", "../HomeBudget.Web")
+    .WithReference(api)
+    .WaitFor(api)
     .WithExternalHttpEndpoints();
 
 await builder.Build().RunAsync();
