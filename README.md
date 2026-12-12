@@ -11,13 +11,13 @@
 | Архітектура | Clean Architecture (Domain ← Application ← Infrastructure, Api) + CQRS із конвеєром декораторів (без MediatR) |
 | Тести | xUnit v3 на Microsoft.Testing.Platform (Domain, Application) |
 | Захист даних | ML-KEM-768, ML-DSA-65, SLH-DSA-SHA2-128s (BouncyCastle.Cryptography 2.7) + AES-256-GCM |
-| Frontend | React / Vite — ще не створено (див. «Що далі») |
+| Frontend | React 19 + TypeScript, Vite 8, TanStack Query 5, React Router 8, Recharts 3; Vitest |
 
 ## Структура
 
 ```
 src/
-  HomeBudget.AppHost/          Aspire: postgres → migrations → api
+  HomeBudget.AppHost/          Aspire: postgres → migrations → api → web
   HomeBudget.ServiceDefaults/  OpenTelemetry, health checks, resilience
   HomeBudget.Domain/           Сутності, value objects, інваріанти, інтерфейси репозиторіїв (без залежностей)
   HomeBudget.Application/      Шар бізнес-логіки
@@ -34,6 +34,12 @@ src/
   HomeBudget.Api/
     Common/                    Endpoints, відображення Result → ProblemDetails, автентифікація, планувальник
     Features/                  Тонкі HTTP-ендпоінти: по одному класу на область
+  HomeBudget.Web/              Клієнт React / Vite
+    src/api/                   Типи контрактів, HTTP-клієнт (X-User-Id, ProblemDetails → ApiError), ендпоінти
+    src/session/               Сесія (запам'ятовані облікові записи), поточне домогосподарство і роль
+    src/components/            Каркас із навігацією, UI-примітиви, форма транзакції, графіки, сповіщення
+    src/pages/                 Огляд, транзакції, бюджети, регулярні платежі, звіти, категорії, учасники, аудит
+    src/lib/                   Форматування (uk-UA), періоди, українські тексти помилок
 tests/
   HomeBudget.Domain.Tests/       Інваріанти сутностей, бюджети, розклади регулярних платежів
   HomeBudget.Application.Tests/  Конвеєр, сценарії використання на in-memory фейках, розрахунки звітів
@@ -127,7 +133,15 @@ erDiagram
 dotnet run --project src/HomeBudget.AppHost
 ```
 
-Потрібен Docker. Aspire піднімає PostgreSQL і pgAdmin, запускає `migrations`, а потім `api`.
+Потрібні Docker і Node.js 24+. Aspire піднімає PostgreSQL і pgAdmin, запускає `migrations`, потім `api`,
+а після нього — `web` (Vite dev server; адреса API передається через `services__api__*`, запити `/api`
+проксуються, тож CORS не потрібен). Адресу клієнта видно на дашборді Aspire.
+
+Окремо від Aspire клієнт можна запустити так (API на `http://localhost:5000`):
+
+```powershell
+cd src/HomeBudget.Web; npm install; npm run dev
+```
 
 Автентифікація поки що лише для розробки: заголовок `X-User-Id: <guid користувача>`
 (`POST /api/users` — анонімний). Поза Development API навмисно не стартує, доки не підключено OIDC/JWT.
@@ -167,6 +181,10 @@ dotnet run --project src/HomeBudget.AppHost
 dotnet test --solution HomeBudget.slnx
 ```
 
+```powershell
+cd src/HomeBudget.Web; npm test
+```
+
 `global.json` вмикає Microsoft.Testing.Platform для `dotnet test`. Тести Application використовують
 in-memory фейки репозиторіїв і справжній `HouseholdAccess`, тому перевіряють і правила доступу.
 
@@ -186,7 +204,6 @@ dotnet ef migrations script --project src/HomeBudget.Infrastructure --startup-pr
 
 ## Що далі
 
-* Frontend на React / Vite (`frontend/`) і підключення до AppHost.
 * Продакшн-автентифікація (OIDC/JWT) замість `X-User-Id`.
 * Ротація DEK (модель уже підтримує кілька ключів: `keyId` у кожному шифротексті).
 * Інтеграційні тести з Testcontainers для запитів читання (EF Core + PostgreSQL).
