@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, buildUrl, http, setUserIdProvider } from "./client";
+import { z } from "zod";
+import { ApiError, buildUrl, contractViolationCode, http, noContent, setUserIdProvider } from "./client";
+import { householdSchema } from "./types";
 import { forget, loadSession, signIn, signOut } from "../session/session";
 
 const json = (status: number, body: unknown) =>
@@ -19,14 +21,13 @@ describe("buildUrl", () => {
 
 describe("http", () => {
   it("sends the signed-in user in X-User-Id", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(json(200, []));
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(json(200, []));
     vi.stubGlobal("fetch", fetchMock);
     setUserIdProvider(() => "user-1");
 
-    await http.get("/households");
+    await http.get("/households", z.array(householdSchema));
 
-    const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
-    expect((init.headers as Record<string, string>)["X-User-Id"]).toBe("user-1");
+    expect(new Headers(fetchMock.mock.calls[0]?.[1]?.headers).get("X-User-Id")).toBe("user-1");
   });
 
   it("turns validation problem details into a translated ApiError", async () => {
@@ -39,12 +40,13 @@ describe("http", () => {
       ],
     })));
 
-    const error = await http.post("/households/1/expenses", {}).catch((e: unknown) => e);
+    const error = await http.post("/households/1/expenses", noContent, {}).catch((e: unknown) => e);
 
-    expect(error).toBeInstanceOf(ApiError);
-    const apiError = error as ApiError;
-    expect(apiError.status).toBe(400);
-    expect(apiError.lines).toEqual([
+    if (!(error instanceof ApiError)) {
+      throw new Error("Expected ApiError");
+    }
+    expect(error.status).toBe(400);
+    expect(error.lines).toEqual([
       "Сума має бути більшою за нуль.",
       "Дата не може бути в майбутньому — для планових платежів використовуйте регулярні платежі.",
     ]);
@@ -53,6 +55,25 @@ describe("http", () => {
   it("returns undefined for 204 No Content", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 204 })));
     await expect(http.delete("/households/1/budgets/2")).resolves.toBeUndefined();
+  });
+
+  it("rejects a response that breaks the contract", async () => {
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(json(200, [{ id: "h1", name: "Дім", myRole: "Admin" }])));
+
+    const error = await http.get("/households", z.array(householdSchema)).catch((e: unknown) => e);
+
+    if (!(error instanceof ApiError)) {
+      throw new Error("Expected ApiError");
+    }
+    expect(error.code).toBe(contractViolationCode);
+    expect(error.message).toBe("Сервер повернув дані в неочікуваному форматі. Оновіть сторінку; якщо не допоможе — оновіть застосунок.");
+  });
+
+  it("returns the validated body", async () => {
+    const household = { id: "h1", name: "Дім", baseCurrency: "UAH", myRole: "Owner", memberCount: 2 };
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(json(200, [household])));
+
+    await expect(http.get("/households", z.array(householdSchema))).resolves.toEqual([household]);
   });
 });
 
@@ -74,7 +95,15 @@ describe("session", () => {
   });
 
   it("ignores corrupted storage", () => {
-    const storage = { getItem: () => "{not json" } as unknown as Storage;
-    expect(loadSession(storage)).toEqual({ currentId: null, accounts: [] });
+    expect(loadSession(storageWith("{not json"))).toEqual({ currentId: null, accounts: [] });
+  });
+
+  it("drops damaged accounts and a current id that points nowhere", () => {
+    const raw = JSON.stringify({ currentId: "x", accounts: [anna, { id: 1, displayName: "Зламаний" }, "rubbish"] });
+    expect(loadSession(storageWith(raw))).toEqual({ currentId: null, accounts: [anna] });
   });
 });
+
+function storageWith(value: string): Storage {
+  return { length: 1, clear: () => undefined, getItem: () => value, key: () => null, removeItem: () => undefined, setItem: () => undefined };
+}

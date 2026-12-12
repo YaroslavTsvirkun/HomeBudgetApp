@@ -1,40 +1,42 @@
-import { http } from "./client";
-import type {
-  AuditEntry,
-  BudgetStatusResponse,
-  Category,
+import { z } from "zod";
+import { http, noContent } from "./client";
+import {
   CategoryKind,
-  CategoryReportResponse,
-  CurrentUser,
-  Household,
-  HouseholdRole,
-  Member,
   PaymentMethod,
-  ProcessResponse,
-  RecordExpenseResponse,
-  RecurrenceFrequency,
-  RecurringListResponse,
-  SummaryResponse,
-  Transaction,
-  TrendResponse,
+  auditEntrySchema,
+  budgetStatusResponseSchema,
+  categoryReportResponseSchema,
+  categorySchema,
+  currentUserSchema,
+  householdSchema,
+  idResponseSchema,
+  memberSchema,
+  processResponseSchema,
+  recordExpenseResponseSchema,
+  recurringListResponseSchema,
+  summaryResponseSchema,
+  transactionSchema,
+  trendResponseSchema,
+  type HouseholdRole,
+  type RecurrenceFrequency,
 } from "./types";
 
 const h = (householdId: string) => `/households/${householdId}`;
 
 export const usersApi = {
-  register: (displayName: string, email: string) => http.post<{ id: string }>("/users", { displayName, email }),
-  me: (userId?: string) => http.get<CurrentUser>("/users/me", undefined, userId),
+  register: (displayName: string, email: string) => http.post("/users", idResponseSchema, { displayName, email }),
+  me: (userId?: string) => http.get("/users/me", currentUserSchema, undefined, userId),
 };
 
 export const householdsApi = {
-  list: () => http.get<Household[]>("/households"),
-  create: (name: string, baseCurrency: string) => http.post<{ id: string }>("/households", { name, baseCurrency }),
-  rename: (householdId: string, name: string) => http.put<void>(h(householdId), { name }),
-  leave: (householdId: string) => http.post<void>(`${h(householdId)}/leave`),
-  members: (householdId: string) => http.get<Member[]>(`${h(householdId)}/members`),
-  addMember: (householdId: string, email: string, role: HouseholdRole) => http.post<void>(`${h(householdId)}/members`, { email, role }),
-  changeRole: (householdId: string, userId: string, role: HouseholdRole) => http.put<void>(`${h(householdId)}/members/${userId}`, { role }),
-  removeMember: (householdId: string, userId: string) => http.delete<void>(`${h(householdId)}/members/${userId}`),
+  list: () => http.get("/households", z.array(householdSchema)),
+  create: (name: string, baseCurrency: string) => http.post("/households", idResponseSchema, { name, baseCurrency }),
+  rename: (householdId: string, name: string) => http.put(h(householdId), { name }),
+  leave: (householdId: string) => http.post(`${h(householdId)}/leave`, noContent),
+  members: (householdId: string) => http.get(`${h(householdId)}/members`, z.array(memberSchema)),
+  addMember: (householdId: string, email: string, role: HouseholdRole) => http.post(`${h(householdId)}/members`, noContent, { email, role }),
+  changeRole: (householdId: string, userId: string, role: HouseholdRole) => http.put(`${h(householdId)}/members/${userId}`, { role }),
+  removeMember: (householdId: string, userId: string) => http.delete(`${h(householdId)}/members/${userId}`),
 };
 
 export interface CategoryInput {
@@ -47,12 +49,12 @@ export interface CategoryInput {
 
 export const categoriesApi = {
   list: (householdId: string, includeArchived = false) =>
-    http.get<Category[]>(`${h(householdId)}/categories`, { includeArchived }),
-  create: (householdId: string, input: CategoryInput) => http.post<{ id: string }>(`${h(householdId)}/categories`, input),
+    http.get(`${h(householdId)}/categories`, z.array(categorySchema), { includeArchived }),
+  create: (householdId: string, input: CategoryInput) => http.post(`${h(householdId)}/categories`, idResponseSchema, input),
   update: (householdId: string, categoryId: string, input: { name: string; color: string | null; icon: string | null }) =>
-    http.put<void>(`${h(householdId)}/categories/${categoryId}`, input),
-  archive: (householdId: string, categoryId: string) => http.delete<void>(`${h(householdId)}/categories/${categoryId}`),
-  restore: (householdId: string, categoryId: string) => http.post<void>(`${h(householdId)}/categories/${categoryId}/restore`),
+    http.put(`${h(householdId)}/categories/${categoryId}`, input),
+  archive: (householdId: string, categoryId: string) => http.delete(`${h(householdId)}/categories/${categoryId}`),
+  restore: (householdId: string, categoryId: string) => http.post(`${h(householdId)}/categories/${categoryId}/restore`, noContent),
 };
 
 export interface TransactionFilter {
@@ -77,35 +79,35 @@ export interface TransactionInput {
 
 export const transactionsApi = {
   list: (householdId: string, filter: TransactionFilter) =>
-    http.get<Transaction[]>(`${h(householdId)}/transactions`, { ...filter }),
+    http.get(`${h(householdId)}/transactions`, z.array(transactionSchema), { ...filter }),
   recordIncome: (householdId: string, t: TransactionInput) =>
-    http.post<{ id: string }>(`${h(householdId)}/incomes`, {
+    http.post(`${h(householdId)}/incomes`, idResponseSchema, {
       categoryId: t.categoryId, amount: t.amount, currency: t.currency, occurredOn: t.occurredOn, note: t.note, source: t.counterparty,
     }),
   recordExpense: (householdId: string, t: TransactionInput) =>
-    http.post<RecordExpenseResponse>(`${h(householdId)}/expenses`, {
+    http.post(`${h(householdId)}/expenses`, recordExpenseResponseSchema, {
       categoryId: t.categoryId, amount: t.amount, currency: t.currency, occurredOn: t.occurredOn,
-      paymentMethod: t.paymentMethod ?? "Card", note: t.note, payee: t.counterparty,
+      paymentMethod: t.paymentMethod ?? PaymentMethod.Card, note: t.note, payee: t.counterparty,
     }),
   update: (householdId: string, transactionId: string, t: TransactionInput) =>
-    http.put<void>(`${h(householdId)}/transactions/${transactionId}`, {
+    http.put(`${h(householdId)}/transactions/${transactionId}`, {
       categoryId: t.categoryId, amount: t.amount, currency: t.currency, occurredOn: t.occurredOn,
-      note: t.note, counterparty: t.counterparty, paymentMethod: t.kind === "Expense" ? t.paymentMethod : null,
+      note: t.note, counterparty: t.counterparty, paymentMethod: t.kind === CategoryKind.Expense ? t.paymentMethod : null,
     }),
-  remove: (householdId: string, transactionId: string) => http.delete<void>(`${h(householdId)}/transactions/${transactionId}`),
-  restore: (householdId: string, transactionId: string) => http.post<void>(`${h(householdId)}/transactions/${transactionId}/restore`),
+  remove: (householdId: string, transactionId: string) => http.delete(`${h(householdId)}/transactions/${transactionId}`),
+  restore: (householdId: string, transactionId: string) => http.post(`${h(householdId)}/transactions/${transactionId}/restore`, noContent),
 };
 
 export const budgetsApi = {
   status: (householdId: string, month: string) => {
     const [year, number] = month.split("-").map(Number);
-    return http.get<BudgetStatusResponse>(`${h(householdId)}/budgets`, { year, month: number });
+    return http.get(`${h(householdId)}/budgets`, budgetStatusResponseSchema, { year, month: number });
   },
   create: (householdId: string, input: { categoryId: string; limit: number; currency: string; alertThresholdPercent: number }) =>
-    http.post<{ id: string }>(`${h(householdId)}/budgets`, input),
+    http.post(`${h(householdId)}/budgets`, idResponseSchema, input),
   update: (householdId: string, budgetId: string, input: { limit: number; currency: string; alertThresholdPercent: number }) =>
-    http.put<void>(`${h(householdId)}/budgets/${budgetId}`, input),
-  remove: (householdId: string, budgetId: string) => http.delete<void>(`${h(householdId)}/budgets/${budgetId}`),
+    http.put(`${h(householdId)}/budgets/${budgetId}`, input),
+  remove: (householdId: string, budgetId: string) => http.delete(`${h(householdId)}/budgets/${budgetId}`),
 };
 
 export interface RecurringInput {
@@ -122,22 +124,22 @@ export interface RecurringInput {
 }
 
 export const recurringApi = {
-  list: (householdId: string) => http.get<RecurringListResponse>(`${h(householdId)}/recurring-transactions`),
-  create: (householdId: string, input: RecurringInput) => http.post<{ id: string }>(`${h(householdId)}/recurring-transactions`, input),
+  list: (householdId: string) => http.get(`${h(householdId)}/recurring-transactions`, recurringListResponseSchema),
+  create: (householdId: string, input: RecurringInput) => http.post(`${h(householdId)}/recurring-transactions`, idResponseSchema, input),
   update: (householdId: string, id: string, input: Omit<RecurringInput, "frequency" | "interval" | "startsOn" | "endsOn">) =>
-    http.put<void>(`${h(householdId)}/recurring-transactions/${id}`, input),
-  pause: (householdId: string, id: string) => http.post<void>(`${h(householdId)}/recurring-transactions/${id}/pause`),
-  resume: (householdId: string, id: string) => http.post<void>(`${h(householdId)}/recurring-transactions/${id}/resume`),
-  remove: (householdId: string, id: string) => http.delete<void>(`${h(householdId)}/recurring-transactions/${id}`),
-  process: (householdId: string) => http.post<ProcessResponse>(`${h(householdId)}/recurring-transactions/process`),
+    http.put(`${h(householdId)}/recurring-transactions/${id}`, input),
+  pause: (householdId: string, id: string) => http.post(`${h(householdId)}/recurring-transactions/${id}/pause`, noContent),
+  resume: (householdId: string, id: string) => http.post(`${h(householdId)}/recurring-transactions/${id}/resume`, noContent),
+  remove: (householdId: string, id: string) => http.delete(`${h(householdId)}/recurring-transactions/${id}`),
+  process: (householdId: string) => http.post(`${h(householdId)}/recurring-transactions/process`, processResponseSchema),
 };
 
 export const reportsApi = {
   summary: (householdId: string, from: string, to: string) =>
-    http.get<SummaryResponse>(`${h(householdId)}/reports/summary`, { from, to }),
+    http.get(`${h(householdId)}/reports/summary`, summaryResponseSchema, { from, to }),
   trend: (householdId: string, from?: string, to?: string) =>
-    http.get<TrendResponse>(`${h(householdId)}/reports/trend`, { from, to }),
+    http.get(`${h(householdId)}/reports/trend`, trendResponseSchema, { from, to }),
   categories: (householdId: string, from: string, to: string, kind: CategoryKind) =>
-    http.get<CategoryReportResponse>(`${h(householdId)}/reports/categories`, { from, to, kind }),
-  audit: (householdId: string, take = 100) => http.get<AuditEntry[]>(`${h(householdId)}/audit`, { take }),
+    http.get(`${h(householdId)}/reports/categories`, categoryReportResponseSchema, { from, to, kind }),
+  audit: (householdId: string, take = 100) => http.get(`${h(householdId)}/audit`, z.array(auditEntrySchema), { take }),
 };

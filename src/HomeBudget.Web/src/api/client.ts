@@ -1,4 +1,5 @@
-import type { ProblemDetail, ProblemDetails } from "./types";
+import { z } from "zod";
+import { problemDetailsSchema, type ProblemDetail, type ProblemDetails } from "./types";
 import { messageFor } from "../lib/errors";
 
 /** Failure returned by the API as RFC 9457 problem details, translated for the user. */
@@ -46,7 +47,19 @@ export function buildUrl(path: string, query?: Query): string {
   return `/api${path}${search ? `?${search}` : ""}`;
 }
 
-async function request<T>(method: string, path: string, options: { query?: Query; body?: unknown; userId?: string } = {}): Promise<T> {
+interface RequestOptions {
+  query?: Query;
+  body?: unknown;
+  userId?: string;
+}
+
+/** Problem code reported when a response does not match the contract the client was built for. */
+export const contractViolationCode = "api.contract";
+
+/** Accepts any body (or none) of the endpoints that answer 204 No Content or an unused payload. */
+export const noContent = z.unknown().transform((): void => undefined);
+
+async function request<S extends z.ZodType>(method: string, path: string, schema: S, options: RequestOptions = {}): Promise<z.output<S>> {
   const headers: Record<string, string> = { Accept: "application/json" };
   const userId = options.userId ?? currentUserId();
   if (userId) {
@@ -63,29 +76,38 @@ async function request<T>(method: string, path: string, options: { query?: Query
   });
 
   if (!response.ok) {
-    const problem = await readProblem(response);
-    throw new ApiError(response.status, problem);
+    throw new ApiError(response.status, await readProblem(response));
   }
 
-  if (response.status === 204) {
-    return undefined as T;
+  const text = response.status === 204 ? "" : await response.text();
+  const result = schema.safeParse(text ? parseJson(text) : undefined);
+  if (!result.success) {
+    console.error(`Unexpected response of ${method} ${path}`, result.error.issues);
+    throw new ApiError(response.status, { title: contractViolationCode });
   }
-  const text = await response.text();
-  return (text ? JSON.parse(text) : undefined) as T;
+  return result.data;
+}
+
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
 }
 
 async function readProblem(response: Response): Promise<ProblemDetails> {
   try {
-    const text = await response.text();
-    return text ? (JSON.parse(text) as ProblemDetails) : {};
+    const result = problemDetailsSchema.safeParse(parseJson(await response.text()));
+    return result.success ? result.data : {};
   } catch {
     return {};
   }
 }
 
 export const http = {
-  get: <T>(path: string, query?: Query, userId?: string) => request<T>("GET", path, { query, userId }),
-  post: <T>(path: string, body?: unknown, userId?: string) => request<T>("POST", path, { body, userId }),
-  put: <T>(path: string, body: unknown) => request<T>("PUT", path, { body }),
-  delete: <T>(path: string) => request<T>("DELETE", path),
+  get: <S extends z.ZodType>(path: string, schema: S, query?: Query, userId?: string) => request("GET", path, schema, { query, userId }),
+  post: <S extends z.ZodType>(path: string, schema: S, body?: unknown, userId?: string) => request("POST", path, schema, { body, userId }),
+  put: (path: string, body: unknown) => request("PUT", path, noContent, { body }),
+  delete: (path: string) => request("DELETE", path, noContent),
 };

@@ -1,21 +1,21 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { householdsApi, reportsApi } from "../api/endpoints";
-import type { AuditEntry } from "../api/types";
-import { Badge, Card, Empty, ErrorBox, Loading, PageHeader } from "../components/ui";
+import { useAudit, useMembers } from "../api/queries";
+import { AuditEntityType, type AuditEntry } from "../api/types";
+import { ActionButton, Badge, Card, DataTable, PageHeader, QueryState } from "../components/ui";
+import { isEnumValue } from "../lib/enums";
 import { auditActionLabels, formatDateTime } from "../lib/format";
 import { useHousehold } from "../session/household";
 
-const entityLabels: Record<string, string> = {
-  Household: "Домогосподарство",
-  HouseholdMember: "Учасник",
-  Category: "Категорія",
-  Income: "Дохід",
-  Expense: "Витрата",
-  Transaction: "Транзакція",
-  Budget: "Бюджет",
-  RecurringTransaction: "Регулярний платіж",
-  User: "Користувач",
+const entityLabels: Record<AuditEntityType, string> = {
+  [AuditEntityType.Household]: "Домогосподарство",
+  [AuditEntityType.HouseholdMember]: "Учасник",
+  [AuditEntityType.Category]: "Категорія",
+  [AuditEntityType.Income]: "Дохід",
+  [AuditEntityType.Expense]: "Витрата",
+  [AuditEntityType.Transaction]: "Транзакція",
+  [AuditEntityType.Budget]: "Бюджет",
+  [AuditEntityType.RecurringTransaction]: "Регулярний платіж",
+  [AuditEntityType.User]: "Користувач",
 };
 
 export function AuditPage() {
@@ -23,14 +23,8 @@ export function AuditPage() {
   const [take, setTake] = useState(100);
   const [open, setOpen] = useState<string | null>(null);
 
-  const audit = useQuery({
-    queryKey: ["household", household.id, "audit", take],
-    queryFn: () => reportsApi.audit(household.id, take),
-  });
-  const members = useQuery({
-    queryKey: ["household", household.id, "members"],
-    queryFn: () => householdsApi.members(household.id),
-  });
+  const audit = useAudit(household.id, take);
+  const members = useMembers(household.id);
 
   const nameOf = (actorId: string | null) =>
     actorId ? members.data?.find((m) => m.userId === actorId)?.displayName ?? `${actorId.slice(0, 8)}…` : "Система";
@@ -49,20 +43,13 @@ export function AuditPage() {
       ) : null}
 
       <Card>
-        {audit.isPending ? <Loading /> : null}
-        <ErrorBox error={audit.error} />
-        {audit.data?.length === 0 ? <Empty>Записів немає.</Empty> : null}
+        <QueryState query={audit} empty="Записів немає." />
         {audit.data && audit.data.length > 0 ? (
-          <table className="table">
-            <thead>
-              <tr><th>Час</th><th>Хто</th><th>Дія</th><th>Об’єкт</th><th>Підпис</th><th /></tr>
-            </thead>
-            <tbody>
-              {audit.data.map((e) => (
-                <AuditRow key={e.id} entry={e} actor={nameOf(e.actorId)} open={open === e.id} onToggle={() => setOpen(open === e.id ? null : e.id)} />
-              ))}
-            </tbody>
-          </table>
+          <DataTable head={<><th>Час</th><th>Хто</th><th>Дія</th><th>Об’єкт</th><th>Підпис</th><th /></>}>
+            {audit.data.map((e) => (
+              <AuditRow key={e.id} entry={e} actor={nameOf(e.actorId)} open={open === e.id} onToggle={() => setOpen(open === e.id ? null : e.id)} />
+            ))}
+          </DataTable>
         ) : null}
         {audit.data && audit.data.length >= take && take < 200 ? (
           <button className="btn btn-ghost" onClick={() => setTake(take + 100)}>Показати ще</button>
@@ -78,10 +65,10 @@ function AuditRow({ entry, actor, open, onToggle }: { entry: AuditEntry; actor: 
       <tr>
         <td>{formatDateTime(entry.occurredAtUtc)}</td>
         <td>{actor}</td>
-        <td>{auditActionLabels[entry.action] ?? entry.action}</td>
-        <td>{entityLabels[entry.entityType] ?? entry.entityType} <small className="muted">{entry.entityId.slice(0, 8)}…</small></td>
+        <td>{auditActionLabels[entry.action]}</td>
+        <td>{isEnumValue(AuditEntityType, entry.entityType) ? entityLabels[entry.entityType] : entry.entityType} <small className="muted">{entry.entityId.slice(0, 8)}…</small></td>
         <td>{entry.signatureValid ? <Badge tone="good">✓ {entry.signatureAlgorithm}</Badge> : <Badge tone="bad">✗ недійсний</Badge>}</td>
-        <td className="actions"><button className="btn btn-ghost btn-small" onClick={onToggle}>{open ? "Сховати" : "Зміни"}</button></td>
+        <td className="actions"><ActionButton onClick={onToggle}>{open ? "Сховати" : "Зміни"}</ActionButton></td>
       </tr>
       {open ? (
         <tr className="details">

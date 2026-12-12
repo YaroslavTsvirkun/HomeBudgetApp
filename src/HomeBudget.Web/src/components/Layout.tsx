@@ -1,9 +1,9 @@
 import { Suspense } from "react";
 import { NavLink, Outlet, useNavigate, useParams } from "react-router";
-import { useSession } from "../session/SessionContext";
-import { useHouseholds } from "../session/household";
+import { useHouseholds } from "../api/queries";
+import { useSession, useSignOut } from "../session/SessionContext";
 import { roleLabels } from "../lib/format";
-import { ErrorBox, Loading } from "./ui";
+import { ActionButton, ErrorBox, Loading } from "./ui";
 
 const sections = [
   { to: "", label: "Огляд", icon: "◧", end: true },
@@ -20,7 +20,8 @@ const sections = [
 export function HouseholdLayout() {
   const { householdId } = useParams();
   const navigate = useNavigate();
-  const { account, signOut } = useSession();
+  const { account } = useSession();
+  const signOut = useSignOut();
   const households = useHouseholds();
 
   if (households.isPending) {
@@ -76,7 +77,7 @@ export function HouseholdLayout() {
             <strong>{account?.displayName}</strong>
             <small className="muted">{account?.email}</small>
           </div>
-          <button className="btn btn-ghost btn-small" onClick={() => { signOut(); navigate("/login"); }}>Вийти</button>
+          <ActionButton onClick={signOut}>Вийти</ActionButton>
         </div>
       </aside>
 

@@ -1,30 +1,33 @@
-import { useState, type FormEvent } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { useMutation } from "@tanstack/react-query";
 import { categoriesApi } from "../api/endpoints";
+import { useCategories, useInvalidate } from "../api/queries";
 import type { Category, CategoryKind, Household } from "../api/types";
+import { categoryKinds } from "../components/domain";
+import { FormModal } from "../components/forms";
 import { useToasts } from "../components/Toasts";
-import { Badge, Card, ConfirmButton, Empty, ErrorBox, Field, Loading, Modal, PageHeader } from "../components/ui";
+import { ActionButton, Badge, Card, ConfirmButton, Empty, Field, PageHeader, QueryState } from "../components/ui";
 import { kindPluralLabels } from "../lib/format";
-import { sortAsTree, useCategories, useHousehold } from "../session/household";
+import { optionalText } from "../lib/input";
+import { sortAsTree, useHousehold } from "../session/household";
 
 export function CategoriesPage() {
   const { household, canManage } = useHousehold();
-  const queryClient = useQueryClient();
+  const invalidate = useInvalidate();
   const toasts = useToasts();
   const [showArchived, setShowArchived] = useState(false);
   const [editing, setEditing] = useState<{ category?: Category; kind: CategoryKind; parentId?: string } | null>(null);
   const categories = useCategories(household.id, showArchived);
 
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ["household", household.id] });
   const archive = useMutation({
     mutationFn: (id: string) => categoriesApi.archive(household.id, id),
-    onSuccess: async () => { await refresh(); toasts.show("info", "Категорію архівовано", "Підкатегорії також архівовано; історичні операції збережено."); },
-    onError: (e) => toasts.show("error", "Не вдалося архівувати", e.message),
+    onSuccess: async () => { await invalidate.household(household.id); toasts.show("info", "Категорію архівовано", "Підкатегорії також архівовано; історичні операції збережено."); },
+    onError: toasts.failed("Не вдалося архівувати"),
   });
   const restore = useMutation({
     mutationFn: (id: string) => categoriesApi.restore(household.id, id),
-    onSuccess: async () => { await refresh(); toasts.show("success", "Категорію відновлено"); },
-    onError: (e) => toasts.show("error", "Не вдалося відновити", e.message),
+    onSuccess: async () => { await invalidate.household(household.id); toasts.show("success", "Категорію відновлено"); },
+    onError: toasts.failed("Не вдалося відновити"),
   });
 
   return (
@@ -34,11 +37,10 @@ export function CategoriesPage() {
         subtitle="Двохрівнева класифікація доходів і витрат"
         actions={<label className="checkbox"><input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} /> Показати архівні</label>}
       />
-      {categories.isPending ? <Loading /> : null}
-      <ErrorBox error={categories.error} />
+      <QueryState query={categories} />
 
       <div className="grid-2">
-        {(["Expense", "Income"] as CategoryKind[]).map((kind) => {
+        {categoryKinds.map((kind) => {
           const tree = sortAsTree((categories.data ?? []).filter((c) => c.kind === kind));
           return (
             <Card
@@ -59,12 +61,12 @@ export function CategoriesPage() {
                     {canManage ? (
                       <span className="actions">
                         {category.isArchived ? (
-                          <button className="btn btn-ghost btn-small" onClick={() => restore.mutate(category.id)}>Відновити</button>
+                          <ActionButton onClick={() => restore.mutate(category.id)}>Відновити</ActionButton>
                         ) : (
                           <>
-                            {depth === 0 ? <button className="btn btn-ghost btn-small" onClick={() => setEditing({ kind, parentId: category.id })}>+ Під</button> : null}
-                            <button className="btn btn-ghost btn-small" onClick={() => setEditing({ kind, category })}>Змінити</button>
-                            <ConfirmButton className="btn btn-ghost btn-small" confirmText="В архів?" onConfirm={() => archive.mutate(category.id)}>Архівувати</ConfirmButton>
+                            {depth === 0 ? <ActionButton onClick={() => setEditing({ kind, parentId: category.id })}>+ Під</ActionButton> : null}
+                            <ActionButton onClick={() => setEditing({ kind, category })}>Змінити</ActionButton>
+                            <ConfirmButton confirmText="В архів?" onConfirm={() => archive.mutate(category.id)}>Архівувати</ConfirmButton>
                           </>
                         )}
                       </span>
@@ -90,17 +92,17 @@ function CategoryForm({ household, category, kind, parentId, parents, onClose }:
   parents: Category[];
   onClose: () => void;
 }) {
-  const queryClient = useQueryClient();
+  const invalidate = useInvalidate();
   const toasts = useToasts();
   const [name, setName] = useState(category?.name ?? "");
   const [color, setColor] = useState(category?.color ?? "#2f6f5e");
   const [icon, setIcon] = useState(category?.icon ?? "");
   const [parent, setParent] = useState(parentId ?? "");
-  const parent0 = parents.filter((p) => p.kind === kind && !p.parentId && !p.isArchived);
+  const topLevel = parents.filter((p) => p.kind === kind && !p.parentId && !p.isArchived);
 
   const save = useMutation({
     mutationFn: async () => {
-      const common = { name: name.trim(), color, icon: icon.trim() || null };
+      const common = { name: name.trim(), color, icon: optionalText(icon) };
       if (category) {
         await categoriesApi.update(household.id, category.id, common);
       } else {
@@ -108,36 +110,35 @@ function CategoryForm({ household, category, kind, parentId, parents, onClose }:
       }
     },
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["household", household.id] });
+      await invalidate.household(household.id);
       toasts.show("success", category ? "Категорію змінено" : "Категорію створено");
       onClose();
     },
   });
 
   return (
-    <Modal title={category ? `Категорія «${category.name}»` : `Нова категорія: ${kindPluralLabels[kind].toLowerCase()}`} onClose={onClose}>
-      <form onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}>
-        <Field label="Назва">{(id) => <input id={id} value={name} onChange={(e) => setName(e.target.value)} required maxLength={64} />}</Field>
-        {category ? null : (
-          <Field label="Батьківська категорія">
-            {(id) => (
-              <select id={id} value={parent} onChange={(e) => setParent(e.target.value)}>
-                <option value="">— немає (верхній рівень) —</option>
-                {parent0.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </select>
-            )}
-          </Field>
-        )}
-        <div className="row">
-          <Field label="Колір">{(id) => <input id={id} type="color" value={color} onChange={(e) => setColor(e.target.value)} />}</Field>
-          <Field label="Значок (емодзі)">{(id) => <input id={id} value={icon} onChange={(e) => setIcon(e.target.value)} maxLength={32} className="narrow" />}</Field>
-        </div>
-        <ErrorBox error={save.error} />
-        <div className="form-actions">
-          <button type="button" className="btn btn-ghost" onClick={onClose}>Скасувати</button>
-          <button type="submit" className="btn btn-primary" disabled={save.isPending}>Зберегти</button>
-        </div>
-      </form>
-    </Modal>
+    <FormModal
+      title={category ? `Категорія «${category.name}»` : `Нова категорія: ${kindPluralLabels[kind].toLowerCase()}`}
+      onClose={onClose}
+      onSubmit={() => save.mutate()}
+      error={save.error}
+      pending={save.isPending}
+    >
+      <Field label="Назва">{(id) => <input id={id} value={name} onChange={(e) => setName(e.target.value)} required maxLength={64} />}</Field>
+      {category ? null : (
+        <Field label="Батьківська категорія">
+          {(id) => (
+            <select id={id} value={parent} onChange={(e) => setParent(e.target.value)}>
+              <option value="">— немає (верхній рівень) —</option>
+              {topLevel.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+          )}
+        </Field>
+      )}
+      <div className="row">
+        <Field label="Колір">{(id) => <input id={id} type="color" value={color} onChange={(e) => setColor(e.target.value)} />}</Field>
+        <Field label="Значок (емодзі)">{(id) => <input id={id} value={icon} onChange={(e) => setIcon(e.target.value)} maxLength={32} className="narrow" />}</Field>
+      </div>
+    </FormModal>
   );
 }

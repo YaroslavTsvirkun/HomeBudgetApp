@@ -1,37 +1,26 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
-import { budgetsApi, reportsApi, transactionsApi } from "../api/endpoints";
-import type { CategoryKind } from "../api/types";
+import { useBudgetStatus, useSummary, useTransactions, useTrend } from "../api/queries";
+import { CategoryKind } from "../api/types";
 import { TrendChart } from "../components/charts";
+import { KindMoney } from "../components/domain";
 import { TransactionForm } from "../components/TransactionForm";
-import { BudgetBar, Card, Empty, ErrorBox, Loading, Money, PageHeader, StateBadge } from "../components/ui";
+import { BudgetBar, Card, Empty, ErrorBox, Kpi, Money, Note, PageHeader, QueryState, StateBadge } from "../components/ui";
 import { formatDate, formatMonth, formatPercent } from "../lib/format";
 import { monthOf, monthPeriod, today } from "../lib/period";
 import { useHousehold } from "../session/household";
+
+const recentFilter = { take: 8 };
 
 export function DashboardPage() {
   const { household, canWrite } = useHousehold();
   const [formKind, setFormKind] = useState<CategoryKind | null>(null);
   const month = monthOf(today());
-  const period = monthPeriod(month);
 
-  const summary = useQuery({
-    queryKey: ["household", household.id, "summary", period.from, period.to],
-    queryFn: () => reportsApi.summary(household.id, period.from, period.to),
-  });
-  const budgets = useQuery({
-    queryKey: ["household", household.id, "budgets", month],
-    queryFn: () => budgetsApi.status(household.id, month),
-  });
-  const trend = useQuery({
-    queryKey: ["household", household.id, "trend", "default"],
-    queryFn: () => reportsApi.trend(household.id),
-  });
-  const recent = useQuery({
-    queryKey: ["household", household.id, "transactions", "recent"],
-    queryFn: () => transactionsApi.list(household.id, { take: 8 }),
-  });
+  const summary = useSummary(household.id, monthPeriod(month));
+  const budgets = useBudgetStatus(household.id, month);
+  const trend = useTrend(household.id);
+  const recent = useTransactions(household.id, recentFilter);
 
   const balances = summary.data?.balances ?? [];
   const mainBalance = balances.find((b) => b.currency === household.baseCurrency) ?? balances[0];
@@ -48,40 +37,30 @@ export function DashboardPage() {
         subtitle={`Огляд за ${formatMonth(month, true).toLowerCase()}`}
         actions={canWrite ? (
           <>
-            <button className="btn btn-income" onClick={() => setFormKind("Income")}>+ Дохід</button>
-            <button className="btn btn-primary" onClick={() => setFormKind("Expense")}>+ Витрата</button>
+            <button className="btn btn-income" onClick={() => setFormKind(CategoryKind.Income)}>+ Дохід</button>
+            <button className="btn btn-primary" onClick={() => setFormKind(CategoryKind.Expense)}>+ Витрата</button>
           </>
         ) : null}
       />
 
       <ErrorBox error={summary.error} />
       <div className="kpis">
-        <div className="kpi">
-          <small>Доходи</small>
-          <strong className="positive">{mainBalance ? <Money amount={mainBalance.incomes} currency={mainBalance.currency} /> : "—"}</strong>
-        </div>
-        <div className="kpi">
-          <small>Витрати</small>
-          <strong className="negative">{mainBalance ? <Money amount={mainBalance.expenses} currency={mainBalance.currency} /> : "—"}</strong>
-        </div>
-        <div className="kpi">
-          <small>Баланс</small>
-          <strong>{mainBalance ? <Money amount={mainBalance.balance} currency={mainBalance.currency} signed /> : "—"}</strong>
-        </div>
-        <div className="kpi">
-          <small>Норма заощаджень</small>
-          <strong>{formatPercent(mainBalance?.savingsRatePercent)}</strong>
-        </div>
+        <Kpi label="Доходи" tone="positive">{mainBalance ? <Money amount={mainBalance.incomes} currency={mainBalance.currency} /> : "—"}</Kpi>
+        <Kpi label="Витрати" tone="negative">{mainBalance ? <Money amount={mainBalance.expenses} currency={mainBalance.currency} /> : "—"}</Kpi>
+        <Kpi label="Баланс">{mainBalance ? <Money amount={mainBalance.balance} currency={mainBalance.currency} signed /> : "—"}</Kpi>
+        <Kpi label="Норма заощаджень">{formatPercent(mainBalance?.savingsRatePercent)}</Kpi>
       </div>
       {balances.length > 1 ? (
-        <p className="muted small">Інші валюти: {balances.filter((b) => b !== mainBalance).map((b) => `${b.currency} — баланс ${b.balance.toFixed(2)}`).join("; ")}</p>
+        <Note>Інші валюти: {balances.filter((b) => b !== mainBalance).map((b) => `${b.currency} — баланс ${b.balance.toFixed(2)}`).join("; ")}</Note>
       ) : null}
 
       <div className="grid-2">
         <Card title="Бюджети цього місяця" actions={<Link to="budgets" className="link">Усі бюджети →</Link>}>
-          {budgets.isPending ? <Loading /> : null}
-          <ErrorBox error={budgets.error} />
-          {budgets.data && attention.length === 0 ? <Empty>Лімітів ще немає. {canWrite ? "Власник може встановити їх на сторінці «Бюджети»." : null}</Empty> : null}
+          <QueryState
+            query={budgets}
+            isEmpty={(d) => d.budgets.length === 0}
+            empty={<>Лімітів ще немає. {canWrite ? "Власник може встановити їх на сторінці «Бюджети»." : null}</>}
+          />
           <ul className="budget-mini">
             {attention.map((b) => (
               <li key={b.budgetId}>
@@ -89,7 +68,7 @@ export function DashboardPage() {
                   <span>{b.categoryName}</span>
                   <StateBadge state={b.state} />
                 </div>
-                <BudgetBar usedPercent={b.usedPercent} projectedPercent={(b.projectedSpent / b.limit) * 100} threshold={b.alertThresholdPercent} state={b.state} />
+                <BudgetBar budget={b} />
                 <small className="muted">
                   <Money amount={b.spent} currency={b.currency} /> з <Money amount={b.limit} currency={b.currency} /> · прогноз <Money amount={b.projectedSpent} currency={b.currency} />
                 </small>
@@ -99,9 +78,7 @@ export function DashboardPage() {
         </Card>
 
         <Card title="Останні операції" actions={<Link to="transactions" className="link">Усі транзакції →</Link>}>
-          {recent.isPending ? <Loading /> : null}
-          <ErrorBox error={recent.error} />
-          {recent.data?.length === 0 ? <Empty>Операцій ще немає.</Empty> : null}
+          <QueryState query={recent} empty="Операцій ще немає." />
           <ul className="recent">
             {recent.data?.map((t) => (
               <li key={t.id}>
@@ -110,7 +87,7 @@ export function DashboardPage() {
                   {t.categoryName}
                   {t.counterparty ? <small className="muted"> · {t.counterparty}</small> : null}
                 </span>
-                <Money amount={t.kind === "Income" ? t.amount : -t.amount} currency={t.currency} signed />
+                <KindMoney kind={t.kind} amount={t.amount} currency={t.currency} />
               </li>
             ))}
           </ul>
@@ -118,8 +95,7 @@ export function DashboardPage() {
       </div>
 
       <Card title={`Динаміка за 12 місяців${mainTrend ? `, ${mainTrend.currency}` : ""}`} actions={<Link to="reports" className="link">Звіти →</Link>}>
-        {trend.isPending ? <Loading /> : null}
-        <ErrorBox error={trend.error} />
+        <QueryState query={trend} />
         {mainTrend ? <TrendChart points={mainTrend.months} currency={mainTrend.currency} /> : trend.data ? <Empty>Даних для графіка ще немає.</Empty> : null}
       </Card>
 

@@ -1,11 +1,13 @@
-import { useState, type FormEvent } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { useMutation } from "@tanstack/react-query";
 import { Link, Navigate, useNavigate } from "react-router";
 import { householdsApi } from "../api/endpoints";
-import { Card, ErrorBox, Field, Loading } from "../components/ui";
+import { useHouseholds, useInvalidate } from "../api/queries";
+import { CurrencyInput, Form, SubmitButton } from "../components/forms";
+import { Card, Field, Loading, PageHeader, QueryState } from "../components/ui";
 import { roleLabels } from "../lib/format";
-import { useSession } from "../session/SessionContext";
-import { queryKeys, useHouseholds } from "../session/household";
+import { normalizeCurrency } from "../lib/input";
+import { useSession, useSignOut } from "../session/SessionContext";
 
 /** Entry point after sign-in: opens the only household directly, otherwise lets the user pick or create one. */
 export function HomeRedirect() {
@@ -19,35 +21,32 @@ export function HomeRedirect() {
 
 export function HouseholdsPage() {
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
-  const { account, signOut } = useSession();
+  const invalidate = useInvalidate();
+  const { account } = useSession();
+  const signOut = useSignOut();
   const households = useHouseholds();
   const [name, setName] = useState("");
   const [currency, setCurrency] = useState("UAH");
 
   const create = useMutation({
-    mutationFn: () => householdsApi.create(name.trim(), currency.trim().toUpperCase()),
+    mutationFn: () => householdsApi.create(name.trim(), normalizeCurrency(currency)),
     onSuccess: async ({ id }) => {
-      await queryClient.invalidateQueries({ queryKey: queryKeys.households });
+      await invalidate.households();
       navigate(`/h/${id}`);
     },
   });
 
   return (
     <div className="center-page wide">
-      <div className="page-header">
-        <div>
-          <h1>Домогосподарства</h1>
-          <p className="muted">Ви увійшли як {account?.displayName} ({account?.email})</p>
-        </div>
-        <button className="btn btn-ghost" onClick={() => { signOut(); navigate("/login"); }}>Вийти</button>
-      </div>
+      <PageHeader
+        title="Домогосподарства"
+        subtitle={`Ви увійшли як ${account?.displayName} (${account?.email})`}
+        actions={<button className="btn btn-ghost" onClick={signOut}>Вийти</button>}
+      />
 
       <div className="grid-2">
         <Card title="Мої домогосподарства">
-          {households.isPending ? <Loading /> : null}
-          <ErrorBox error={households.error} />
-          {households.data?.length === 0 ? <p className="muted">Ви ще не берете участі в жодному домогосподарстві. Створіть нове або попросіть власника додати вас за e-mail.</p> : null}
+          <QueryState query={households} empty="Ви ще не берете участі в жодному домогосподарстві. Створіть нове або попросіть власника додати вас за e-mail." />
           <ul className="household-list">
             {households.data?.map((x) => (
               <li key={x.id}>
@@ -61,14 +60,12 @@ export function HouseholdsPage() {
         </Card>
 
         <Card title="Нове домогосподарство">
-          <form onSubmit={(e: FormEvent) => { e.preventDefault(); create.mutate(); }}>
+          <Form onSubmit={() => create.mutate()} error={create.error} actions={<SubmitButton pending={create.isPending}>Створити</SubmitButton>}>
             <Field label="Назва">{(id) => <input id={id} value={name} onChange={(e) => setName(e.target.value)} required maxLength={100} placeholder="Наприклад, Сім’я Коваленків" />}</Field>
             <Field label="Базова валюта" hint="Код ISO 4217; використовується за замовчуванням для операцій і лімітів.">
-              {(id) => <input id={id} value={currency} onChange={(e) => setCurrency(e.target.value)} required maxLength={3} minLength={3} />}
+              {(id) => <CurrencyInput id={id} value={currency} onChange={setCurrency} />}
             </Field>
-            <ErrorBox error={create.error} />
-            <button className="btn btn-primary" type="submit" disabled={create.isPending}>Створити</button>
-          </form>
+          </Form>
         </Card>
       </div>
     </div>

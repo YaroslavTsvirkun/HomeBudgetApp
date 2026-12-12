@@ -11,6 +11,8 @@ interface Toast {
 
 interface ToastApi {
   show: (tone: Tone, title: string, text?: string) => void;
+  /** Error handler for a mutation: shows the title with the (already translated) reason. */
+  failed: (title: string) => (error: Error) => void;
 }
 
 const ToastContext = createContext<ToastApi | null>(null);
@@ -30,7 +32,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     [dismiss],
   );
 
-  const api = useMemo(() => ({ show }), [show]);
+  const api = useMemo<ToastApi>(() => ({ show, failed: (title) => (error) => show("error", title, error.message) }), [show]);
 
   return (
     <ToastContext.Provider value={api}>

@@ -1,9 +1,11 @@
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
 import { usersApi } from "../api/endpoints";
-import { ErrorBox, Field } from "../components/ui";
+import { Form, SubmitButton } from "../components/forms";
+import { Avatar, Card, ErrorBox, Field } from "../components/ui";
 import { useSession } from "../session/SessionContext";
+import type { Account } from "../session/session";
 
 export function LoginPage() {
   const navigate = useNavigate();
@@ -12,7 +14,7 @@ export function LoginPage() {
   const [email, setEmail] = useState("");
   const [userId, setUserId] = useState("");
 
-  const enter = (account: { id: string; displayName: string; email: string }) => {
+  const enter = (account: Account) => {
     signIn(account);
     navigate("/");
   };
@@ -45,13 +47,12 @@ export function LoginPage() {
 
       <div className="login-panels">
         {accounts.length > 0 ? (
-          <section className="card">
-            <h2>Продовжити як</h2>
+          <Card title="Продовжити як">
             <ul className="account-list">
               {accounts.map((a) => (
                 <li key={a.id}>
                   <button className="account" onClick={() => continueAs.mutate(a.id)} disabled={continueAs.isPending}>
-                    <span className="avatar">{a.displayName.slice(0, 1).toUpperCase()}</span>
+                    <Avatar name={a.displayName} />
                     <span>
                       <strong>{a.displayName}</strong>
                       <small className="muted">{a.email}</small>
@@ -62,39 +63,23 @@ export function LoginPage() {
               ))}
             </ul>
             <ErrorBox error={continueAs.error} />
-          </section>
+          </Card>
         ) : null}
 
-        <section className="card">
-          <h2>Реєстрація</h2>
-          <form
-            onSubmit={(e: FormEvent) => {
-              e.preventDefault();
-              register.mutate();
-            }}
-          >
+        <Card title="Реєстрація">
+          <Form onSubmit={() => register.mutate()} error={register.error} actions={<SubmitButton pending={register.isPending}>Зареєструватися</SubmitButton>}>
             <Field label="Ім’я">{(id) => <input id={id} value={displayName} onChange={(e) => setDisplayName(e.target.value)} required maxLength={100} autoComplete="name" />}</Field>
             <Field label="E-mail">{(id) => <input id={id} type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" />}</Field>
-            <ErrorBox error={register.error} />
-            <button className="btn btn-primary" type="submit" disabled={register.isPending}>Зареєструватися</button>
-          </form>
-        </section>
+          </Form>
+        </Card>
 
-        <section className="card">
-          <h2>Вхід за ідентифікатором</h2>
-          <form
-            onSubmit={(e: FormEvent) => {
-              e.preventDefault();
-              byId.mutate();
-            }}
-          >
+        <Card title="Вхід за ідентифікатором">
+          <Form onSubmit={() => byId.mutate()} error={byId.error} actions={<SubmitButton pending={byId.isPending} secondary>Увійти</SubmitButton>}>
             <Field label="Ідентифікатор користувача" hint="Режим розробки: API довіряє заголовку X-User-Id.">
               {(id) => <input id={id} value={userId} onChange={(e) => setUserId(e.target.value)} required pattern="[0-9a-fA-F-]{36}" placeholder="00000000-0000-0000-0000-000000000000" />}
             </Field>
-            <ErrorBox error={byId.error} />
-            <button className="btn" type="submit" disabled={byId.isPending}>Увійти</button>
-          </form>
-        </section>
+          </Form>
+        </Card>
       </div>
     </div>
   );

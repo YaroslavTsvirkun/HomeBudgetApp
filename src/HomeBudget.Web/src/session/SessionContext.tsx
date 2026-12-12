@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "react-router";
 import { setUserIdProvider } from "../api/client";
 import { forget, loadSession, saveSession, signIn, signOut, type Account } from "./session";
 
@@ -50,6 +51,16 @@ export function useSession(): SessionValue {
     throw new Error("useSession must be used inside SessionProvider.");
   }
   return value;
+}
+
+/** Signs out and returns to the sign-in page. */
+export function useSignOut(): () => void {
+  const { signOut } = useSession();
+  const navigate = useNavigate();
+  return () => {
+    signOut();
+    navigate("/login");
+  };
 }
 
 /** The signed-in account; only for pages rendered behind the sign-in guard. */

@@ -1,244 +1,338 @@
-// Shapes of the HomeBudget API contracts (src/HomeBudget.Application/Features).
+// Shapes of the HomeBudget API contracts (src/HomeBudget.Application/Features). Every response is
+// validated against these schemas at runtime, so the inferred types below are guaranteed, not assumed.
 // Dates travel as ISO strings: DateOnly as "yyyy-MM-dd", DateTimeOffset as full ISO timestamps.
 
-export type CategoryKind = "Income" | "Expense";
-export type HouseholdRole = "Viewer" | "Member" | "Owner";
-export type PaymentMethod = "Cash" | "Card" | "BankTransfer" | "Other";
-export type BudgetState = "WithinLimit" | "NearLimit" | "Exceeded";
-export type RecurrenceFrequency = "Daily" | "Weekly" | "Monthly" | "Yearly";
-export type TemplateState = "Active" | "Paused" | "Completed";
-export type AuditAction = "Created" | "Updated" | "Deleted";
+import { z } from "zod";
 
-export interface CurrentUser {
-  id: string;
-  displayName: string;
-  email: string;
-  isActive: boolean;
-  createdAtUtc: string;
-}
+// Enumerations mirror the API's string enums: use the constants in code, the types in signatures.
+export const CategoryKind = {
+  Income: "Income",
+  Expense: "Expense",
+} as const;
+export type CategoryKind = (typeof CategoryKind)[keyof typeof CategoryKind];
 
-export interface Household {
-  id: string;
-  name: string;
-  baseCurrency: string;
-  myRole: HouseholdRole;
-  memberCount: number;
-}
+export const HouseholdRole = {
+  Viewer: "Viewer",
+  Member: "Member",
+  Owner: "Owner",
+} as const;
+export type HouseholdRole = (typeof HouseholdRole)[keyof typeof HouseholdRole];
 
-export interface Member {
-  userId: string;
-  displayName: string;
-  email: string;
-  role: HouseholdRole;
-  joinedAtUtc: string;
-}
+export const PaymentMethod = {
+  Cash: "Cash",
+  Card: "Card",
+  BankTransfer: "BankTransfer",
+  Other: "Other",
+} as const;
+export type PaymentMethod = (typeof PaymentMethod)[keyof typeof PaymentMethod];
 
-export interface Category {
-  id: string;
-  name: string;
-  kind: CategoryKind;
-  parentId: string | null;
-  color: string | null;
-  icon: string | null;
-  isArchived: boolean;
-}
+export const BudgetState = {
+  WithinLimit: "WithinLimit",
+  NearLimit: "NearLimit",
+  Exceeded: "Exceeded",
+} as const;
+export type BudgetState = (typeof BudgetState)[keyof typeof BudgetState];
 
-export interface Transaction {
-  id: string;
-  kind: CategoryKind;
-  categoryId: string;
-  categoryName: string;
-  amount: number;
-  currency: string;
-  occurredOn: string;
-  note: string | null;
-  counterparty: string | null;
-  paymentMethod: PaymentMethod | null;
-  recurringTransactionId: string | null;
-  recordedById: string;
-  recordedByName: string;
-  createdAtUtc: string;
-  modifiedById: string | null;
-  modifiedAtUtc: string | null;
-  isDeleted: boolean;
-  deletedAtUtc: string | null;
-}
+export const RecurrenceFrequency = {
+  Daily: "Daily",
+  Weekly: "Weekly",
+  Monthly: "Monthly",
+  Yearly: "Yearly",
+} as const;
+export type RecurrenceFrequency = (typeof RecurrenceFrequency)[keyof typeof RecurrenceFrequency];
 
-export interface BudgetAlert {
-  budgetId: string;
-  categoryId: string;
-  categoryName: string;
-  month: string;
-  currency: string;
-  limit: number;
-  spent: number;
-  remaining: number;
-  usedPercent: number;
-  state: BudgetState;
-}
+export const TemplateState = {
+  Active: "Active",
+  Paused: "Paused",
+  Completed: "Completed",
+} as const;
+export type TemplateState = (typeof TemplateState)[keyof typeof TemplateState];
 
-export interface RecordExpenseResponse {
-  id: string;
-  budgetAlert: BudgetAlert | null;
-}
+export const AuditAction = {
+  Created: "Created",
+  Updated: "Updated",
+  Deleted: "Deleted",
+} as const;
+export type AuditAction = (typeof AuditAction)[keyof typeof AuditAction];
 
-export interface BudgetItem {
-  budgetId: string;
-  categoryId: string;
-  categoryName: string;
-  currency: string;
-  alertThresholdPercent: number;
-  limit: number;
-  spent: number;
-  remaining: number;
-  usedPercent: number;
-  state: BudgetState;
-  projectedSpent: number;
-  projectedState: BudgetState;
-}
+/**
+ * Entities the API writes to the audit trail (CLR type names). The trail keeps `entityType` as a plain
+ * string so that entries of entities added later still load; use isEnumValue to narrow it.
+ */
+export const AuditEntityType = {
+  User: "User",
+  Household: "Household",
+  HouseholdMember: "HouseholdMember",
+  Category: "Category",
+  Transaction: "Transaction",
+  Income: "Income",
+  Expense: "Expense",
+  Budget: "Budget",
+  RecurringTransaction: "RecurringTransaction",
+} as const;
+export type AuditEntityType = (typeof AuditEntityType)[keyof typeof AuditEntityType];
 
-export interface BudgetStatusResponse {
-  month: string;
-  elapsedDays: number;
-  daysInMonth: number;
-  budgets: BudgetItem[];
-}
+/** Body of every "create" endpoint: the identifier of the new entity. */
+export const idResponseSchema = z.object({
+  id: z.string(),
+});
+export type IdResponse = z.infer<typeof idResponseSchema>;
 
-export interface RecurringItem {
-  id: string;
-  kind: CategoryKind;
-  categoryId: string;
-  categoryName: string;
-  amount: number;
-  currency: string;
-  frequency: RecurrenceFrequency;
-  interval: number;
-  startsOn: string;
-  endsOn: string | null;
-  nextOccurrenceOn: string | null;
-  occurrenceCount: number;
-  monthlyEquivalent: number;
-  note: string | null;
-  counterparty: string | null;
-  paymentMethod: PaymentMethod | null;
-  ownerId: string;
-  state: TemplateState;
-}
+export const currentUserSchema = z.object({
+  id: z.string(),
+  displayName: z.string(),
+  email: z.string(),
+  isActive: z.boolean(),
+  createdAtUtc: z.string(),
+});
+export type CurrentUser = z.infer<typeof currentUserSchema>;
 
-export interface MonthlyTotal {
-  currency: string;
-  incomes: number;
-  expenses: number;
-  net: number;
-}
+export const householdSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  baseCurrency: z.string(),
+  myRole: z.enum(HouseholdRole),
+  memberCount: z.number(),
+});
+export type Household = z.infer<typeof householdSchema>;
 
-export interface RecurringListResponse {
-  templates: RecurringItem[];
-  monthlyTotals: MonthlyTotal[];
-}
+export const memberSchema = z.object({
+  userId: z.string(),
+  displayName: z.string(),
+  email: z.string(),
+  role: z.enum(HouseholdRole),
+  joinedAtUtc: z.string(),
+});
+export type Member = z.infer<typeof memberSchema>;
 
-export interface ProcessResponse {
-  templatesProcessed: number;
-  transactionsCreated: number;
-  templatesPaused: number;
-}
+export const categorySchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  kind: z.enum(CategoryKind),
+  parentId: z.string().nullable(),
+  color: z.string().nullable(),
+  icon: z.string().nullable(),
+  isArchived: z.boolean(),
+});
+export type Category = z.infer<typeof categorySchema>;
 
-export interface CurrencyBalance {
-  currency: string;
-  incomes: number;
-  expenses: number;
-  balance: number;
-  savingsRatePercent: number | null;
-}
+export const transactionSchema = z.object({
+  id: z.string(),
+  kind: z.enum(CategoryKind),
+  categoryId: z.string(),
+  categoryName: z.string(),
+  amount: z.number(),
+  currency: z.string(),
+  occurredOn: z.string(),
+  note: z.string().nullable(),
+  counterparty: z.string().nullable(),
+  paymentMethod: z.enum(PaymentMethod).nullable(),
+  recurringTransactionId: z.string().nullable(),
+  recordedById: z.string(),
+  recordedByName: z.string(),
+  createdAtUtc: z.string(),
+  modifiedById: z.string().nullable(),
+  modifiedAtUtc: z.string().nullable(),
+  isDeleted: z.boolean(),
+  deletedAtUtc: z.string().nullable(),
+});
+export type Transaction = z.infer<typeof transactionSchema>;
 
-export interface CategoryTotal {
-  categoryId: string;
-  categoryName: string;
-  kind: CategoryKind;
-  currency: string;
-  total: number;
-  count: number;
-}
+export const budgetAlertSchema = z.object({
+  budgetId: z.string(),
+  categoryId: z.string(),
+  categoryName: z.string(),
+  month: z.string(),
+  currency: z.string(),
+  limit: z.number(),
+  spent: z.number(),
+  remaining: z.number(),
+  usedPercent: z.number(),
+  state: z.enum(BudgetState),
+});
+export type BudgetAlert = z.infer<typeof budgetAlertSchema>;
 
-export interface SummaryResponse {
-  from: string;
-  to: string;
-  balances: CurrencyBalance[];
-  categories: CategoryTotal[];
-}
+export const recordExpenseResponseSchema = z.object({
+  id: z.string(),
+  budgetAlert: budgetAlertSchema.nullable(),
+});
+export type RecordExpenseResponse = z.infer<typeof recordExpenseResponseSchema>;
 
-export interface TrendPoint {
-  month: string;
-  incomes: number;
-  expenses: number;
-  balance: number;
-  savingsRatePercent: number | null;
-  cumulativeBalance: number;
-}
+export const budgetItemSchema = z.object({
+  budgetId: z.string(),
+  categoryId: z.string(),
+  categoryName: z.string(),
+  currency: z.string(),
+  alertThresholdPercent: z.number(),
+  limit: z.number(),
+  spent: z.number(),
+  remaining: z.number(),
+  usedPercent: z.number(),
+  state: z.enum(BudgetState),
+  projectedSpent: z.number(),
+  projectedState: z.enum(BudgetState),
+});
+export type BudgetItem = z.infer<typeof budgetItemSchema>;
 
-export interface CurrencyTrend {
-  currency: string;
-  months: TrendPoint[];
-  averageMonthlyIncome: number;
-  averageMonthlyExpense: number;
-}
+export const budgetStatusResponseSchema = z.object({
+  month: z.string(),
+  elapsedDays: z.number(),
+  daysInMonth: z.number(),
+  budgets: z.array(budgetItemSchema),
+});
+export type BudgetStatusResponse = z.infer<typeof budgetStatusResponseSchema>;
 
-export interface TrendResponse {
-  fromMonth: string;
-  toMonth: string;
-  currencies: CurrencyTrend[];
-}
+export const recurringItemSchema = z.object({
+  id: z.string(),
+  kind: z.enum(CategoryKind),
+  categoryId: z.string(),
+  categoryName: z.string(),
+  amount: z.number(),
+  currency: z.string(),
+  frequency: z.enum(RecurrenceFrequency),
+  interval: z.number(),
+  startsOn: z.string(),
+  endsOn: z.string().nullable(),
+  nextOccurrenceOn: z.string().nullable(),
+  occurrenceCount: z.number(),
+  monthlyEquivalent: z.number(),
+  note: z.string().nullable(),
+  counterparty: z.string().nullable(),
+  paymentMethod: z.enum(PaymentMethod).nullable(),
+  ownerId: z.string(),
+  state: z.enum(TemplateState),
+});
+export type RecurringItem = z.infer<typeof recurringItemSchema>;
 
-export interface CategoryShare {
-  categoryId: string;
-  categoryName: string;
-  parentName: string | null;
-  amount: number;
-  count: number;
-  sharePercent: number;
-  previousAmount: number;
-  changePercent: number | null;
-}
+export const monthlyTotalSchema = z.object({
+  currency: z.string(),
+  incomes: z.number(),
+  expenses: z.number(),
+  net: z.number(),
+});
+export type MonthlyTotal = z.infer<typeof monthlyTotalSchema>;
 
-export interface CategoryBreakdown {
-  currency: string;
-  total: number;
-  previousTotal: number;
-  changePercent: number | null;
-  averagePerDay: number;
-  categories: CategoryShare[];
-}
+export const recurringListResponseSchema = z.object({
+  templates: z.array(recurringItemSchema),
+  monthlyTotals: z.array(monthlyTotalSchema),
+});
+export type RecurringListResponse = z.infer<typeof recurringListResponseSchema>;
 
-export interface CategoryReportResponse {
-  kind: CategoryKind;
-  from: string;
-  to: string;
-  previousFrom: string;
-  previousTo: string;
-  currencies: CategoryBreakdown[];
-}
+export const processResponseSchema = z.object({
+  templatesProcessed: z.number(),
+  transactionsCreated: z.number(),
+  templatesPaused: z.number(),
+});
+export type ProcessResponse = z.infer<typeof processResponseSchema>;
 
-export interface AuditEntry {
-  id: string;
-  occurredAtUtc: string;
-  actorId: string | null;
-  entityType: string;
-  entityId: string;
-  action: AuditAction;
-  changes: unknown;
-  signatureAlgorithm: string;
-  signatureValid: boolean;
-}
+export const currencyBalanceSchema = z.object({
+  currency: z.string(),
+  incomes: z.number(),
+  expenses: z.number(),
+  balance: z.number(),
+  savingsRatePercent: z.number().nullable(),
+});
+export type CurrencyBalance = z.infer<typeof currencyBalanceSchema>;
+
+export const categoryTotalSchema = z.object({
+  categoryId: z.string(),
+  categoryName: z.string(),
+  kind: z.enum(CategoryKind),
+  currency: z.string(),
+  total: z.number(),
+  count: z.number(),
+});
+export type CategoryTotal = z.infer<typeof categoryTotalSchema>;
+
+export const summaryResponseSchema = z.object({
+  from: z.string(),
+  to: z.string(),
+  balances: z.array(currencyBalanceSchema),
+  categories: z.array(categoryTotalSchema),
+});
+export type SummaryResponse = z.infer<typeof summaryResponseSchema>;
+
+export const trendPointSchema = z.object({
+  month: z.string(),
+  incomes: z.number(),
+  expenses: z.number(),
+  balance: z.number(),
+  savingsRatePercent: z.number().nullable(),
+  cumulativeBalance: z.number(),
+});
+export type TrendPoint = z.infer<typeof trendPointSchema>;
+
+export const currencyTrendSchema = z.object({
+  currency: z.string(),
+  months: z.array(trendPointSchema),
+  averageMonthlyIncome: z.number(),
+  averageMonthlyExpense: z.number(),
+});
+export type CurrencyTrend = z.infer<typeof currencyTrendSchema>;
+
+export const trendResponseSchema = z.object({
+  fromMonth: z.string(),
+  toMonth: z.string(),
+  currencies: z.array(currencyTrendSchema),
+});
+export type TrendResponse = z.infer<typeof trendResponseSchema>;
+
+export const categoryShareSchema = z.object({
+  categoryId: z.string(),
+  categoryName: z.string(),
+  parentName: z.string().nullable(),
+  amount: z.number(),
+  count: z.number(),
+  sharePercent: z.number(),
+  previousAmount: z.number(),
+  changePercent: z.number().nullable(),
+});
+export type CategoryShare = z.infer<typeof categoryShareSchema>;
+
+export const categoryBreakdownSchema = z.object({
+  currency: z.string(),
+  total: z.number(),
+  previousTotal: z.number(),
+  changePercent: z.number().nullable(),
+  averagePerDay: z.number(),
+  categories: z.array(categoryShareSchema),
+});
+export type CategoryBreakdown = z.infer<typeof categoryBreakdownSchema>;
+
+export const categoryReportResponseSchema = z.object({
+  kind: z.enum(CategoryKind),
+  from: z.string(),
+  to: z.string(),
+  previousFrom: z.string(),
+  previousTo: z.string(),
+  currencies: z.array(categoryBreakdownSchema),
+});
+export type CategoryReportResponse = z.infer<typeof categoryReportResponseSchema>;
+
+export const auditEntrySchema = z.object({
+  id: z.string(),
+  occurredAtUtc: z.string(),
+  actorId: z.string().nullable(),
+  entityType: z.string(),
+  entityId: z.string(),
+  action: z.enum(AuditAction),
+  changes: z.unknown(),
+  signatureAlgorithm: z.string(),
+  signatureValid: z.boolean(),
+});
+export type AuditEntry = z.infer<typeof auditEntrySchema>;
 
 /** One entry of RFC 9457 `errors` extension produced by the API for validation failures. */
-export interface ProblemDetail {
-  code: string;
-  message: string;
-}
+export const problemDetailSchema = z.object({
+  code: z.string(),
+  message: z.string(),
+});
+export type ProblemDetail = z.infer<typeof problemDetailSchema>;
 
-export interface ProblemDetails {
-  title?: string;
-  detail?: string;
-  status?: number;
-  errors?: ProblemDetail[];
-}
+export const problemDetailsSchema = z.object({
+  title: z.string().optional(),
+  detail: z.string().optional(),
+  status: z.number().optional(),
+  errors: z.array(problemDetailSchema).optional(),
+});
+export type ProblemDetails = z.infer<typeof problemDetailsSchema>;

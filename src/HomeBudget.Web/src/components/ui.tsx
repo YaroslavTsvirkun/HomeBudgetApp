@@ -1,6 +1,6 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { ApiError } from "../api/client";
-import type { BudgetState } from "../api/types";
+import type { BudgetItem, BudgetState } from "../api/types";
 import { budgetStateLabels, formatMoney } from "../lib/format";
 
 export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: ReactNode; actions?: ReactNode }) {
@@ -43,14 +43,15 @@ export function Badge({ tone = "neutral", children }: { tone?: "neutral" | "good
   return <span className={`badge tone-${tone}`}>{children}</span>;
 }
 
-/** Spending bar with the alert threshold mark and an optional forecast segment. */
-export function BudgetBar({ usedPercent, projectedPercent, threshold, state }: { usedPercent: number; projectedPercent?: number; threshold: number; state: BudgetState }) {
-  const used = Math.min(usedPercent, 100);
-  const projected = Math.min(projectedPercent ?? usedPercent, 100);
+/** Spending bar of a budget with the alert threshold mark and the end-of-month forecast. */
+export function BudgetBar({ budget }: { budget: BudgetItem }) {
+  const used = Math.min(budget.usedPercent, 100);
+  const projected = Math.min(budget.limit > 0 ? (budget.projectedSpent / budget.limit) * 100 : budget.usedPercent, 100);
+  const threshold = budget.alertThresholdPercent;
   return (
-    <div className="budget-bar" role="progressbar" aria-valuenow={Math.round(usedPercent)} aria-valuemin={0} aria-valuemax={100}>
+    <div className="budget-bar" role="progressbar" aria-valuenow={Math.round(budget.usedPercent)} aria-valuemin={0} aria-valuemax={100}>
       {projected > used ? <div className="budget-bar-forecast" style={{ width: `${projected}%` }} /> : null}
-      <div className={`budget-bar-fill state-${state}`} style={{ width: `${used}%` }} />
+      <div className={`budget-bar-fill state-${budget.state}`} style={{ width: `${used}%` }} />
       <div className="budget-bar-threshold" style={{ left: `${threshold}%` }} title={`Поріг ${threshold} %`} />
     </div>
   );
@@ -87,6 +88,73 @@ export function Empty({ children }: { children: ReactNode }) {
   return <div className="empty">{children}</div>;
 }
 
+interface QueryLike<T> {
+  isPending: boolean;
+  error: unknown;
+  data: T | undefined;
+}
+
+/**
+ * Loading indicator, error and empty-state message of a query. Lists count as empty when they have no items;
+ * other data needs isEmpty.
+ */
+export function QueryState<T>({ query, empty, isEmpty }: { query: QueryLike<T>; empty?: ReactNode; isEmpty?: (data: T) => boolean }) {
+  const data = query.data;
+  const showEmpty = empty !== undefined && data !== undefined && (isEmpty ? isEmpty(data) : Array.isArray(data) && data.length === 0);
+  return (
+    <>
+      {query.isPending ? <Loading /> : null}
+      <ErrorBox error={query.error} />
+      {showEmpty ? <Empty>{empty}</Empty> : null}
+    </>
+  );
+}
+
+/** Scrollable table: the header cells go to head, the rows to children. */
+export function DataTable({ head, children }: { head: ReactNode; children: ReactNode }) {
+  return (
+    <div className="table-wrap">
+      <table className="table">
+        <thead>
+          <tr>{head}</tr>
+        </thead>
+        <tbody>{children}</tbody>
+      </table>
+    </div>
+  );
+}
+
+/** Key figure: a caption, the value and an optional explanation below. */
+export function Kpi({ label, children, hint, tone }: { label: string; children: ReactNode; hint?: ReactNode; tone?: "positive" | "negative" }) {
+  return (
+    <div className="kpi">
+      <small>{label}</small>
+      <strong className={tone}>{children}</strong>
+      {hint ? <small className="muted">{hint}</small> : null}
+    </div>
+  );
+}
+
+/** The first letter of a name in a circle. */
+export function Avatar({ name, small = false }: { name: string; small?: boolean }) {
+  return <span className={small ? "avatar small" : "avatar"}>{name.slice(0, 1).toUpperCase()}</span>;
+}
+
+/** Secondary line under the main text of a table cell. */
+export function SubText({ children }: { children: ReactNode }) {
+  return <small className="muted block">{children}</small>;
+}
+
+/** Explanatory remark below a card or a table. */
+export function Note({ children }: { children: ReactNode }) {
+  return <p className="muted small">{children}</p>;
+}
+
+/** Compact secondary button used for row actions. */
+export function ActionButton({ onClick, children, disabled }: { onClick: () => void; children: ReactNode; disabled?: boolean }) {
+  return <button type="button" className="btn btn-ghost btn-small" onClick={onClick} disabled={disabled}>{children}</button>;
+}
+
 export function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -108,7 +176,7 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
 }
 
 /** A button that asks for a second click before running a destructive action. */
-export function ConfirmButton({ onConfirm, children, confirmText = "Підтвердити?", className = "btn btn-ghost", disabled }: {
+export function ConfirmButton({ onConfirm, children, confirmText = "Підтвердити?", className = "btn btn-ghost btn-small", disabled }: {
   onConfirm: () => void;
   children: ReactNode;
   confirmText?: string;

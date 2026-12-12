@@ -1,23 +1,12 @@
-import { useQuery } from "@tanstack/react-query";
 import { useParams } from "react-router";
-import { categoriesApi, householdsApi } from "../api/endpoints";
-import type { Category, Household, HouseholdRole } from "../api/types";
+import { useHouseholds } from "../api/queries";
+import { HouseholdRole, type Category, type Household } from "../api/types";
 
-const rank: Record<HouseholdRole, number> = { Viewer: 0, Member: 1, Owner: 2 };
+const rank: Record<HouseholdRole, number> = { [HouseholdRole.Viewer]: 0, [HouseholdRole.Member]: 1, [HouseholdRole.Owner]: 2 };
 
 /** Mirrors HouseholdAccessLevel on the server: Read = Viewer, Write = Member, Manage = Owner. */
 export function hasRole(role: HouseholdRole, required: HouseholdRole): boolean {
   return rank[role] >= rank[required];
-}
-
-export const queryKeys = {
-  households: ["households"] as const,
-  household: (id: string) => ["household", id] as const,
-  categories: (id: string, archived: boolean) => ["household", id, "categories", archived] as const,
-};
-
-export function useHouseholds() {
-  return useQuery({ queryKey: queryKeys.households, queryFn: householdsApi.list });
 }
 
 export interface HouseholdContext {
@@ -36,20 +25,18 @@ export function useHousehold(): HouseholdContext {
   }
   return {
     household,
-    canWrite: hasRole(household.myRole, "Member"),
-    canManage: hasRole(household.myRole, "Owner"),
+    canWrite: hasRole(household.myRole, HouseholdRole.Member),
+    canManage: hasRole(household.myRole, HouseholdRole.Owner),
   };
 }
 
-export function useCategories(householdId: string, includeArchived = false) {
-  return useQuery({
-    queryKey: queryKeys.categories(householdId, includeArchived),
-    queryFn: () => categoriesApi.list(householdId, includeArchived),
-  });
+export interface CategoryNode {
+  category: Category;
+  depth: number;
 }
 
 /** Categories ordered as a tree: every parent followed by its children. */
-export function sortAsTree(categories: Category[]): { category: Category; depth: number }[] {
+export function sortAsTree(categories: Category[]): CategoryNode[] {
   const byName = (a: Category, b: Category) => a.name.localeCompare(b.name, "uk");
   const roots = categories.filter((c) => !c.parentId || !categories.some((p) => p.id === c.parentId)).sort(byName);
   return roots.flatMap((root) => [

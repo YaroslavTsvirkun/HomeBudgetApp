@@ -1,4 +1,4 @@
-import type {
+import {
   AuditAction,
   BudgetState,
   CategoryKind,
@@ -54,48 +54,56 @@ export function formatMonth(month: string, long = false): string {
   return `${names[index] ?? number} ${year}`;
 }
 
-export const kindLabels: Record<CategoryKind, string> = { Income: "Дохід", Expense: "Витрата" };
-export const kindPluralLabels: Record<CategoryKind, string> = { Income: "Доходи", Expense: "Витрати" };
+export const kindLabels: Record<CategoryKind, string> = { [CategoryKind.Income]: "Дохід", [CategoryKind.Expense]: "Витрата" };
+export const kindPluralLabels: Record<CategoryKind, string> = { [CategoryKind.Income]: "Доходи", [CategoryKind.Expense]: "Витрати" };
 
-export const roleLabels: Record<HouseholdRole, string> = { Owner: "Власник", Member: "Учасник", Viewer: "Спостерігач" };
+export const roleLabels: Record<HouseholdRole, string> = { [HouseholdRole.Owner]: "Власник", [HouseholdRole.Member]: "Учасник", [HouseholdRole.Viewer]: "Спостерігач" };
 
 export const paymentLabels: Record<PaymentMethod, string> = {
-  Cash: "Готівка",
-  Card: "Картка",
-  BankTransfer: "Переказ",
-  Other: "Інше",
+  [PaymentMethod.Cash]: "Готівка",
+  [PaymentMethod.Card]: "Картка",
+  [PaymentMethod.BankTransfer]: "Переказ",
+  [PaymentMethod.Other]: "Інше",
 };
 
 export const budgetStateLabels: Record<BudgetState, string> = {
-  WithinLimit: "У межах",
-  NearLimit: "Біля ліміту",
-  Exceeded: "Перевищено",
+  [BudgetState.WithinLimit]: "У межах",
+  [BudgetState.NearLimit]: "Біля ліміту",
+  [BudgetState.Exceeded]: "Перевищено",
 };
 
 export const templateStateLabels: Record<TemplateState, string> = {
-  Active: "Активний",
-  Paused: "Призупинено",
-  Completed: "Завершено",
+  [TemplateState.Active]: "Активний",
+  [TemplateState.Paused]: "Призупинено",
+  [TemplateState.Completed]: "Завершено",
 };
 
 export const auditActionLabels: Record<AuditAction, string> = {
-  Created: "Створено",
-  Updated: "Змінено",
-  Deleted: "Видалено",
+  [AuditAction.Created]: "Створено",
+  [AuditAction.Updated]: "Змінено",
+  [AuditAction.Deleted]: "Видалено",
+};
+
+/** Unit names for "every N …" pickers. */
+export const frequencyUnitLabels: Record<RecurrenceFrequency, string> = {
+  [RecurrenceFrequency.Daily]: "Дні",
+  [RecurrenceFrequency.Weekly]: "Тижні",
+  [RecurrenceFrequency.Monthly]: "Місяці",
+  [RecurrenceFrequency.Yearly]: "Роки",
 };
 
 const frequencyUnits: Record<RecurrenceFrequency, [string, string, string]> = {
-  Daily: ["день", "дні", "днів"],
-  Weekly: ["тиждень", "тижні", "тижнів"],
-  Monthly: ["місяць", "місяці", "місяців"],
-  Yearly: ["рік", "роки", "років"],
+  [RecurrenceFrequency.Daily]: ["день", "дні", "днів"],
+  [RecurrenceFrequency.Weekly]: ["тиждень", "тижні", "тижнів"],
+  [RecurrenceFrequency.Monthly]: ["місяць", "місяці", "місяців"],
+  [RecurrenceFrequency.Yearly]: ["рік", "роки", "років"],
 };
 
 const frequencySingle: Record<RecurrenceFrequency, string> = {
-  Daily: "Щодня",
-  Weekly: "Щотижня",
-  Monthly: "Щомісяця",
-  Yearly: "Щороку",
+  [RecurrenceFrequency.Daily]: "Щодня",
+  [RecurrenceFrequency.Weekly]: "Щотижня",
+  [RecurrenceFrequency.Monthly]: "Щомісяця",
+  [RecurrenceFrequency.Yearly]: "Щороку",
 };
 
 /** Ukrainian plural form: 1 місяць, 2 місяці, 5 місяців. */

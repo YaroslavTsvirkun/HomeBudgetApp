@@ -21,18 +21,19 @@ export function monthOf(isoDate: string): string {
 }
 
 export function monthPeriod(month: string): Period {
-  const [year, number] = month.split("-").map(Number) as [number, number];
+  const [year = 0, number = 1] = month.split("-").map(Number);
   const last = new Date(year, number, 0).getDate();
   return { from: `${month}-01`, to: `${month}-${pad(last)}` };
 }
 
 export function addMonths(month: string, delta: number): string {
-  const [year, number] = month.split("-").map(Number) as [number, number];
+  const [year = 0, number = 1] = month.split("-").map(Number);
   const date = new Date(year, number - 1 + delta, 1);
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}`;
 }
 
-export type PresetKey = "thisMonth" | "lastMonth" | "last3Months" | "thisYear";
+export const presetKeys = ["thisMonth", "lastMonth", "last3Months", "thisYear"] as const;
+export type PresetKey = (typeof presetKeys)[number];
 
 export const presetLabels: Record<PresetKey, string> = {
   thisMonth: "Цей місяць",
@@ -40,6 +41,13 @@ export const presetLabels: Record<PresetKey, string> = {
   last3Months: "Останні 3 місяці",
   thisYear: "Цей рік",
 };
+
+/** Preset selected when a page with a period filter opens. */
+export const defaultPreset: PresetKey = "thisMonth";
+
+export function defaultPeriod(): Period {
+  return presetPeriod(defaultPreset);
+}
 
 export function presetPeriod(key: PresetKey, now: string = today()): Period {
   const month = monthOf(now);

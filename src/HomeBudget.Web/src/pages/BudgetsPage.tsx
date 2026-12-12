@@ -1,40 +1,39 @@
-import { useState, type FormEvent } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { useMutation } from "@tanstack/react-query";
 import { budgetsApi } from "../api/endpoints";
-import type { BudgetItem, Household } from "../api/types";
+import { useBudgetStatus, useCategories, useInvalidate } from "../api/queries";
+import { CategoryKind, type BudgetItem, type Household } from "../api/types";
+import { CategorySelect } from "../components/domain";
+import { AmountInput, CurrencyInput, FormModal } from "../components/forms";
 import { useToasts } from "../components/Toasts";
-import { BudgetBar, Card, ConfirmButton, Empty, ErrorBox, Field, Loading, Modal, Money, PageHeader, StateBadge } from "../components/ui";
+import { ActionButton, BudgetBar, Card, ConfirmButton, Field, Money, PageHeader, QueryState, StateBadge } from "../components/ui";
 import { formatMonth, formatPercent } from "../lib/format";
+import { normalizeCurrency, parseAmount } from "../lib/input";
 import { addMonths, monthOf, today } from "../lib/period";
-import { sortAsTree, useCategories, useHousehold } from "../session/household";
+import { totalsByCurrency } from "../lib/totals";
+import { useHousehold } from "../session/household";
 
 export function BudgetsPage() {
   const { household, canManage } = useHousehold();
-  const queryClient = useQueryClient();
+  const invalidate = useInvalidate();
   const toasts = useToasts();
   const [month, setMonth] = useState(() => monthOf(today()));
   const [editing, setEditing] = useState<BudgetItem | "new" | null>(null);
   const isCurrent = month === monthOf(today());
 
-  const status = useQuery({
-    queryKey: ["household", household.id, "budgets", month],
-    queryFn: () => budgetsApi.status(household.id, month),
-  });
+  const status = useBudgetStatus(household.id, month);
 
   const remove = useMutation({
     mutationFn: (id: string) => budgetsApi.remove(household.id, id),
-    onSuccess: async () => { await queryClient.invalidateQueries({ queryKey: ["household", household.id, "budgets"] }); toasts.show("info", "Ліміт видалено"); },
-    onError: (e) => toasts.show("error", "Не вдалося видалити", e.message),
+    onSuccess: async () => { await invalidate.household(household.id); toasts.show("info", "Ліміт видалено"); },
+    onError: toasts.failed("Не вдалося видалити"),
   });
 
   const data = status.data;
-  const totals = new Map<string, { limit: number; spent: number }>();
-  for (const b of data?.budgets ?? []) {
-    const t = totals.get(b.currency) ?? { limit: 0, spent: 0 };
-    t.limit += b.limit;
-    t.spent += b.spent;
-    totals.set(b.currency, t);
-  }
+  const totals = totalsByCurrency(data?.budgets ?? [], () => ({ limit: 0, spent: 0 }), (sum, b) => {
+    sum.limit += b.limit;
+    sum.spent += b.spent;
+  });
 
   return (
     <>
@@ -48,17 +47,17 @@ export function BudgetsPage() {
         <button className="btn btn-ghost" onClick={() => setMonth(addMonths(month, -1))} aria-label="Попередній місяць">←</button>
         <strong>{formatMonth(month, true)}</strong>
         <button className="btn btn-ghost" onClick={() => setMonth(addMonths(month, 1))} aria-label="Наступний місяць">→</button>
-        {!isCurrent ? <button className="btn btn-ghost btn-small" onClick={() => setMonth(monthOf(today()))}>Поточний</button> : null}
+        {!isCurrent ? <ActionButton onClick={() => setMonth(monthOf(today()))}>Поточний</ActionButton> : null}
         {data ? <span className="muted">Минуло {data.elapsedDays} з {data.daysInMonth} днів</span> : null}
       </div>
 
-      {status.isPending ? <Loading /> : null}
-      <ErrorBox error={status.error} />
-      {data?.budgets.length === 0 ? (
-        <Empty>Лімітів ще немає. {canManage ? "Натисніть «Новий ліміт», щоб обмежити витрати категорії." : "Встановлювати ліміти може власник домогосподарства."}</Empty>
-      ) : null}
+      <QueryState
+        query={status}
+        isEmpty={(d) => d.budgets.length === 0}
+        empty={<>Лімітів ще немає. {canManage ? "Натисніть «Новий ліміт», щоб обмежити витрати категорії." : "Встановлювати ліміти може власник домогосподарства."}</>}
+      />
 
-      {[...totals.entries()].map(([currency, t]) => (
+      {totals.map(({ currency, totals: t }) => (
         <p key={currency} className="totals-line">
           Разом ({currency}): витрачено <strong><Money amount={t.spent} currency={currency} /></strong> з <strong><Money amount={t.limit} currency={currency} /></strong> запланованих
         </p>
@@ -75,7 +74,7 @@ export function BudgetsPage() {
               <span className="big"><Money amount={b.spent} currency={b.currency} /></span>
               <span className="muted">з <Money amount={b.limit} currency={b.currency} /></span>
             </div>
-            <BudgetBar usedPercent={b.usedPercent} projectedPercent={(b.projectedSpent / b.limit) * 100} threshold={b.alertThresholdPercent} state={b.state} />
+            <BudgetBar budget={b} />
             <dl className="budget-facts">
               <div><dt>Використано</dt><dd>{formatPercent(b.usedPercent)}</dd></div>
               <div><dt>Залишок</dt><dd><Money amount={b.remaining} currency={b.currency} signed={b.remaining < 0} /></dd></div>
@@ -87,8 +86,8 @@ export function BudgetsPage() {
             </dl>
             {canManage ? (
               <div className="card-actions">
-                <button className="btn btn-ghost btn-small" onClick={() => setEditing(b)}>Змінити</button>
-                <ConfirmButton className="btn btn-ghost btn-small" confirmText="Видалити ліміт?" onConfirm={() => remove.mutate(b.budgetId)}>Видалити</ConfirmButton>
+                <ActionButton onClick={() => setEditing(b)}>Змінити</ActionButton>
+                <ConfirmButton confirmText="Видалити ліміт?" onConfirm={() => remove.mutate(b.budgetId)}>Видалити</ConfirmButton>
               </div>
             ) : null}
           </Card>
@@ -101,7 +100,7 @@ export function BudgetsPage() {
 }
 
 function BudgetForm({ household, budget, onClose }: { household: Household; budget?: BudgetItem; onClose: () => void }) {
-  const queryClient = useQueryClient();
+  const invalidate = useInvalidate();
   const toasts = useToasts();
   const categories = useCategories(household.id);
   const [categoryId, setCategoryId] = useState(budget?.categoryId ?? "");
@@ -111,7 +110,7 @@ function BudgetForm({ household, budget, onClose }: { household: Household; budg
 
   const save = useMutation({
     mutationFn: async () => {
-      const input = { limit: Number(limit.replace(",", ".")), currency: currency.trim().toUpperCase(), alertThresholdPercent: Number(threshold) };
+      const input = { limit: parseAmount(limit), currency: normalizeCurrency(currency), alertThresholdPercent: Number(threshold) };
       if (budget) {
         await budgetsApi.update(household.id, budget.budgetId, input);
       } else {
@@ -119,40 +118,34 @@ function BudgetForm({ household, budget, onClose }: { household: Household; budg
       }
     },
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["household", household.id, "budgets"] });
+      await invalidate.household(household.id);
       toasts.show("success", budget ? "Ліміт змінено" : "Ліміт встановлено");
       onClose();
     },
   });
 
-  const options = sortAsTree((categories.data ?? []).filter((c) => c.kind === "Expense" && !c.isArchived));
-
   return (
-    <Modal title={budget ? `Ліміт «${budget.categoryName}»` : "Новий ліміт"} onClose={onClose}>
-      <form onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}>
-        {budget ? null : (
-          <Field label="Категорія витрат" hint="Ліміт батьківської категорії охоплює всі її підкатегорії.">
-            {(id) => (
-              <select id={id} value={categoryId} onChange={(e) => setCategoryId(e.target.value)} required>
-                <option value="" disabled>Оберіть категорію</option>
-                {options.map(({ category, depth }) => <option key={category.id} value={category.id}>{depth ? `— ${category.name}` : category.name}</option>)}
-              </select>
-            )}
-          </Field>
-        )}
-        <div className="row">
-          <Field label="Ліміт на місяць">{(id) => <input id={id} inputMode="decimal" value={limit} onChange={(e) => setLimit(e.target.value)} required pattern="\d+([.,]\d{1,2})?" />}</Field>
-          <Field label="Валюта">{(id) => <input id={id} value={currency} onChange={(e) => setCurrency(e.target.value)} required minLength={3} maxLength={3} className="narrow" />}</Field>
-        </div>
-        <Field label={`Поріг попередження: ${threshold} %`} hint="Після досягнення порогу під час внесення витрати з’являється попередження.">
-          {(id) => <input id={id} type="range" min={1} max={100} value={threshold} onChange={(e) => setThreshold(e.target.value)} />}
+    <FormModal
+      title={budget ? `Ліміт «${budget.categoryName}»` : "Новий ліміт"}
+      onClose={onClose}
+      onSubmit={() => save.mutate()}
+      error={save.error}
+      pending={save.isPending}
+    >
+      {budget ? null : (
+        <Field label="Категорія витрат" hint="Ліміт батьківської категорії охоплює всі її підкатегорії.">
+          {(id) => (
+            <CategorySelect id={id} categories={categories.data} kind={CategoryKind.Expense} value={categoryId} onChange={setCategoryId} placeholder="Оберіть категорію" required />
+          )}
         </Field>
-        <ErrorBox error={save.error} />
-        <div className="form-actions">
-          <button type="button" className="btn btn-ghost" onClick={onClose}>Скасувати</button>
-          <button type="submit" className="btn btn-primary" disabled={save.isPending}>Зберегти</button>
-        </div>
-      </form>
-    </Modal>
+      )}
+      <div className="row">
+        <Field label="Ліміт на місяць">{(id) => <AmountInput id={id} value={limit} onChange={setLimit} />}</Field>
+        <Field label="Валюта">{(id) => <CurrencyInput id={id} value={currency} onChange={setCurrency} />}</Field>
+      </div>
+      <Field label={`Поріг попередження: ${threshold} %`} hint="Після досягнення порогу під час внесення витрати з’являється попередження.">
+        {(id) => <input id={id} type="range" min={1} max={100} value={threshold} onChange={(e) => setThreshold(e.target.value)} />}
+      </Field>
+    </FormModal>
   );
 }

@@ -1,42 +1,42 @@
-import { useState, type FormEvent } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { useMutation } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
 import { householdsApi } from "../api/endpoints";
-import type { HouseholdRole } from "../api/types";
+import { useInvalidate, useMembers } from "../api/queries";
+import { HouseholdRole } from "../api/types";
+import { EnumSelect, Form, SubmitButton } from "../components/forms";
 import { useToasts } from "../components/Toasts";
-import { Card, ConfirmButton, ErrorBox, Field, Loading, PageHeader } from "../components/ui";
+import { Avatar, Card, ConfirmButton, DataTable, Field, Note, PageHeader, QueryState } from "../components/ui";
 import { formatDate, roleLabels } from "../lib/format";
 import { useAccount } from "../session/SessionContext";
-import { queryKeys, useHousehold } from "../session/household";
+import { useHousehold } from "../session/household";
 
-const roles: HouseholdRole[] = ["Owner", "Member", "Viewer"];
+const roles = [HouseholdRole.Owner, HouseholdRole.Member, HouseholdRole.Viewer] as const;
 
 const roleHints: Record<HouseholdRole, string> = {
-  Owner: "керує учасниками, категоріями та лімітами",
-  Member: "вносить операції й веде власні регулярні платежі",
-  Viewer: "лише переглядає дані та звіти",
+  [HouseholdRole.Owner]: "керує учасниками, категоріями та лімітами",
+  [HouseholdRole.Member]: "вносить операції й веде власні регулярні платежі",
+  [HouseholdRole.Viewer]: "лише переглядає дані та звіти",
 };
 
 export function MembersPage() {
   const { household, canManage } = useHousehold();
   const account = useAccount();
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
+  const invalidate = useInvalidate();
   const toasts = useToasts();
   const [email, setEmail] = useState("");
-  const [role, setRole] = useState<HouseholdRole>("Member");
+  const [role, setRole] = useState<HouseholdRole>(HouseholdRole.Member);
   const [name, setName] = useState(household.name);
 
-  const members = useQuery({
-    queryKey: ["household", household.id, "members"],
-    queryFn: () => householdsApi.members(household.id),
-  });
+  const members = useMembers(household.id);
 
+  // Roles and the name are also shown in the list of households.
   const refresh = async () => {
-    await queryClient.invalidateQueries({ queryKey: ["household", household.id] });
-    await queryClient.invalidateQueries({ queryKey: queryKeys.households });
+    await invalidate.household(household.id);
+    await invalidate.households();
   };
-  const onError = (e: Error) => toasts.show("error", "Не вдалося виконати дію", e.message);
+  const onError = toasts.failed("Не вдалося виконати дію");
 
   const add = useMutation({
     mutationFn: () => householdsApi.addMember(household.id, email.trim(), role),
@@ -54,7 +54,7 @@ export function MembersPage() {
   });
   const leave = useMutation({
     mutationFn: () => householdsApi.leave(household.id),
-    onSuccess: async () => { await queryClient.invalidateQueries({ queryKey: queryKeys.households }); toasts.show("info", "Ви вийшли з домогосподарства"); navigate("/households"); },
+    onSuccess: async () => { await invalidate.households(); toasts.show("info", "Ви вийшли з домогосподарства"); navigate("/households"); },
     onError,
   });
   const rename = useMutation({
@@ -71,63 +71,57 @@ export function MembersPage() {
       />
 
       <Card>
-        {members.isPending ? <Loading /> : null}
-        <ErrorBox error={members.error} />
+        <QueryState query={members} />
         {members.data ? (
-          <table className="table">
-            <thead>
-              <tr><th>Учасник</th><th>E-mail</th><th>Роль</th><th>Приєднався</th>{canManage ? <th /> : null}</tr>
-            </thead>
-            <tbody>
-              {members.data.map((m) => (
-                <tr key={m.userId}>
-                  <td><span className="avatar small">{m.displayName.slice(0, 1).toUpperCase()}</span> {m.displayName}{m.userId === account.id ? <small className="muted"> (ви)</small> : null}</td>
-                  <td>{m.email}</td>
-                  <td>
-                    {canManage ? (
-                      <select value={m.role} onChange={(e) => changeRole.mutate({ userId: m.userId, newRole: e.target.value as HouseholdRole })} aria-label={`Роль ${m.displayName}`}>
-                        {roles.map((r) => <option key={r} value={r}>{roleLabels[r]}</option>)}
-                      </select>
-                    ) : roleLabels[m.role]}
-                  </td>
-                  <td>{formatDate(m.joinedAtUtc)}</td>
+          <DataTable head={<><th>Учасник</th><th>E-mail</th><th>Роль</th><th>Приєднався</th>{canManage ? <th /> : null}</>}>
+            {members.data.map((m) => (
+              <tr key={m.userId}>
+                <td><Avatar name={m.displayName} small /> {m.displayName}{m.userId === account.id ? <small className="muted"> (ви)</small> : null}</td>
+                <td>{m.email}</td>
+                <td>
                   {canManage ? (
-                    <td className="actions">
-                      {m.userId !== account.id ? (
-                        <ConfirmButton className="btn btn-ghost btn-small" confirmText="Виключити?" onConfirm={() => remove.mutate(m.userId)}>Виключити</ConfirmButton>
-                      ) : null}
-                    </td>
-                  ) : null}
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                    <EnumSelect
+                      value={m.role}
+                      values={roles}
+                      labels={roleLabels}
+                      onChange={(newRole) => changeRole.mutate({ userId: m.userId, newRole })}
+                      label={`Роль ${m.displayName}`}
+                    />
+                  ) : roleLabels[m.role]}
+                </td>
+                <td>{formatDate(m.joinedAtUtc)}</td>
+                {canManage ? (
+                  <td className="actions">
+                    {m.userId !== account.id ? (
+                      <ConfirmButton confirmText="Виключити?" onConfirm={() => remove.mutate(m.userId)}>Виключити</ConfirmButton>
+                    ) : null}
+                  </td>
+                ) : null}
+              </tr>
+            ))}
+          </DataTable>
         ) : null}
-        <p className="muted small">У домогосподарстві завжди має залишатися хоча б один власник. Регулярні платежі учасника, що вийшов, призупиняються.</p>
+        <Note>У домогосподарстві завжди має залишатися хоча б один власник. Регулярні платежі учасника, що вийшов, призупиняються.</Note>
       </Card>
 
       {canManage ? (
         <div className="grid-2">
           <Card title="Додати учасника">
-            <form onSubmit={(e: FormEvent) => { e.preventDefault(); add.mutate(); }}>
+            <Form onSubmit={() => add.mutate()} error={add.error} actions={<SubmitButton pending={add.isPending}>Додати</SubmitButton>}>
               <Field label="E-mail зареєстрованого користувача">{(id) => <input id={id} type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />}</Field>
               <Field label="Роль" hint={roleHints[role]}>
-                {(id) => (
-                  <select id={id} value={role} onChange={(e) => setRole(e.target.value as HouseholdRole)}>
-                    {roles.map((r) => <option key={r} value={r}>{roleLabels[r]}</option>)}
-                  </select>
-                )}
+                {(id) => <EnumSelect id={id} value={role} values={roles} labels={roleLabels} onChange={setRole} />}
               </Field>
-              <ErrorBox error={add.error} />
-              <button className="btn btn-primary" type="submit" disabled={add.isPending}>Додати</button>
-            </form>
+            </Form>
           </Card>
           <Card title="Назва домогосподарства">
-            <form onSubmit={(e: FormEvent) => { e.preventDefault(); rename.mutate(); }}>
+            <Form
+              onSubmit={() => rename.mutate()}
+              error={rename.error}
+              actions={<SubmitButton pending={rename.isPending} disabled={name.trim() === household.name} secondary>Перейменувати</SubmitButton>}
+            >
               <Field label="Назва">{(id) => <input id={id} value={name} onChange={(e) => setName(e.target.value)} required maxLength={100} />}</Field>
-              <ErrorBox error={rename.error} />
-              <button className="btn" type="submit" disabled={rename.isPending || name.trim() === household.name}>Перейменувати</button>
-            </form>
+            </Form>
           </Card>
         </div>
       ) : null}
