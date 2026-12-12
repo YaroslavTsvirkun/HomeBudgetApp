@@ -2,7 +2,7 @@ import { z } from "zod";
 import { problemDetailsSchema, type ProblemDetail, type ProblemDetails } from "./types";
 import { messageFor } from "../lib/errors";
 
-/** Failure returned by the API as RFC 9457 problem details, translated for the user. */
+/** Помилка, яку API повертає як problem details за RFC 9457, перекладена для користувача. */
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
@@ -17,7 +17,7 @@ export class ApiError extends Error {
     this.details = problem.errors ?? [];
   }
 
-  /** Human readable lines: the summary followed by every field error. */
+  /** Рядки для користувача: загальне повідомлення, а за ним кожна помилка поля. */
   get lines(): string[] {
     return this.details.length > 0
       ? this.details.map((d) => messageFor(d.code, d.message))
@@ -29,7 +29,7 @@ export type UserIdProvider = () => string | null;
 
 let currentUserId: UserIdProvider = () => null;
 
-/** The development API trusts the X-User-Id header; the session module supplies it. */
+/** API для розробки довіряє заголовку X-User-Id; його значення надає модуль сесії. */
 export function setUserIdProvider(provider: UserIdProvider): void {
   currentUserId = provider;
 }
@@ -53,10 +53,10 @@ interface RequestOptions {
   userId?: string;
 }
 
-/** Problem code reported when a response does not match the contract the client was built for. */
+/** Код помилки, коли відповідь не відповідає контракту, під який написано клієнт. */
 export const contractViolationCode = "api.contract";
 
-/** Accepts any body (or none) of the endpoints that answer 204 No Content or an unused payload. */
+/** Приймає будь-яке тіло (або його відсутність) від ендпоінтів, що відповідають 204 No Content чи даними, які не використовуються. */
 export const noContent = z.unknown().transform((): void => undefined);
 
 async function request<S extends z.ZodType>(method: string, path: string, schema: S, options: RequestOptions = {}): Promise<z.output<S>> {

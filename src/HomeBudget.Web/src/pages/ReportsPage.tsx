@@ -102,7 +102,7 @@ export function ReportsPage() {
   );
 }
 
-/** Spending growth is bad news, income growth is good news. */
+/** Зростання витрат — погана новина, зростання доходів — добра. */
 function changeClass(change: number | null, kind: CategoryKind): string {
   if (change === null || change === 0) {
     return "";

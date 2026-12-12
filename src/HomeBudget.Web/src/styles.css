@@ -37,7 +37,7 @@ a { color: var(--accent); }
 .negative { color: var(--bad); }
 pre { margin: 0; white-space: pre-wrap; font-size: 0.82rem; background: #f7f8f6; padding: 0.75rem; border-radius: 8px; max-height: 320px; overflow: auto; }
 
-/* ---------- layout ---------- */
+/* ---------- каркас ---------- */
 .app-shell { display: grid; grid-template-columns: 250px 1fr; min-height: 100vh; }
 .sidebar { background: #1f3a32; color: #e6eee9; padding: 1.1rem 0.9rem; display: flex; flex-direction: column; gap: 0.5rem; position: sticky; top: 0; height: 100vh; }
 .brand { display: flex; align-items: center; gap: 0.6rem; font-weight: 600; font-size: 1.05rem; margin-bottom: 0.8rem; }
@@ -60,7 +60,7 @@ pre { margin: 0; white-space: pre-wrap; font-size: 0.82rem; background: #f7f8f6;
 .center-page.wide { max-width: 980px; }
 .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 1rem; }
 
-/* ---------- cards & kpis ---------- */
+/* ---------- картки та показники ---------- */
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem 1.15rem; box-shadow: var(--shadow); }
 .card-header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 0.75rem; flex-wrap: wrap; }
 .card-actions { display: flex; gap: 0.4rem; margin-top: 0.75rem; }
@@ -73,7 +73,7 @@ pre { margin: 0; white-space: pre-wrap; font-size: 0.82rem; background: #f7f8f6;
 .empty { color: var(--muted); padding: 1rem 0; }
 .loading { color: var(--muted); padding: 1rem; }
 
-/* ---------- forms ---------- */
+/* ---------- форми ---------- */
 form { display: flex; flex-direction: column; gap: 0.8rem; }
 .field { display: flex; flex-direction: column; gap: 0.25rem; flex: 1; min-width: 0; }
 .field label { font-size: 0.85rem; color: var(--muted); }
@@ -104,7 +104,7 @@ input[type="range"] { padding: 0; accent-color: var(--accent); }
 .segmented button:last-child { border-right: none; }
 .segmented button.active { background: var(--accent-soft); color: var(--accent-strong); font-weight: 600; }
 
-/* ---------- feedback ---------- */
+/* ---------- сповіщення ---------- */
 .alert { padding: 0.65rem 0.85rem; border-radius: 8px; font-size: 0.92rem; }
 .alert ul { margin: 0; padding-left: 1.1rem; }
 .alert-error { background: #fbeceb; color: #8d2d27; border: 1px solid #f1c9c5; }
@@ -120,13 +120,13 @@ input[type="range"] { padding: 0; accent-color: var(--accent); }
 .toast-error { border-left-color: var(--bad); }
 .toast-info { border-left-color: var(--info); }
 
-/* ---------- modal ---------- */
+/* ---------- модальне вікно ---------- */
 .modal-backdrop { position: fixed; inset: 0; background: rgba(20, 30, 25, 0.4); display: grid; place-items: center; z-index: 50; padding: 1rem; }
 .modal { background: #fff; border-radius: 12px; width: min(520px, 100%); padding: 1.1rem 1.25rem 1.25rem; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.25); max-height: 92vh; overflow: auto; }
 .modal-wide { width: min(760px, 100%); }
 .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.8rem; }
 
-/* ---------- tables ---------- */
+/* ---------- таблиці ---------- */
 .table-wrap { overflow-x: auto; }
 .table { width: 100%; border-collapse: collapse; font-size: 0.93rem; }
 .table th { text-align: left; font-weight: 600; color: var(--muted); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.03em; padding: 0.5rem 0.6rem; border-bottom: 1px solid var(--line); white-space: nowrap; }
@@ -141,7 +141,7 @@ input[type="range"] { padding: 0; accent-color: var(--accent); }
 .money.positive { color: var(--good); }
 .money.negative { color: var(--bad); }
 
-/* ---------- budgets ---------- */
+/* ---------- бюджети ---------- */
 .month-nav { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
 .month-nav strong { min-width: 9rem; text-align: center; font-size: 1.05rem; }
 .budget-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 1rem; }
@@ -163,7 +163,7 @@ input[type="range"] { padding: 0; accent-color: var(--accent); }
 .budget-mini li { display: flex; flex-direction: column; gap: 0.3rem; }
 .budget-mini-head { display: flex; justify-content: space-between; }
 
-/* ---------- lists ---------- */
+/* ---------- списки ---------- */
 .recent { list-style: none; margin: 0; padding: 0; }
 .recent li { display: grid; grid-template-columns: 5.5rem 1fr auto; gap: 0.6rem; padding: 0.45rem 0; border-bottom: 1px solid #eef0ed; font-size: 0.93rem; }
 .recent li:last-child { border-bottom: none; }
@@ -181,7 +181,7 @@ input[type="range"] { padding: 0; accent-color: var(--accent); }
 .avatar { display: inline-grid; place-items: center; width: 2.1rem; height: 2.1rem; border-radius: 50%; background: var(--accent-soft); color: var(--accent-strong); font-weight: 700; flex-shrink: 0; }
 .avatar.small { width: 1.6rem; height: 1.6rem; font-size: 0.8rem; margin-right: 0.3rem; }
 
-/* ---------- reports ---------- */
+/* ---------- звіти ---------- */
 .trend-block + .trend-block { margin-top: 1.5rem; }
 .trend-meta { display: flex; gap: 0.75rem; align-items: baseline; flex-wrap: wrap; margin-bottom: 0.5rem; font-size: 0.9rem; }
 .breakdown { display: grid; grid-template-columns: 300px 1fr; gap: 1.5rem; align-items: start; }
@@ -189,7 +189,7 @@ input[type="range"] { padding: 0; accent-color: var(--accent); }
 .share-chart { position: relative; }
 .share-total { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; }
 
-/* ---------- login ---------- */
+/* ---------- вхід ---------- */
 .login-page { min-height: 100vh; display: grid; grid-template-columns: minmax(280px, 420px) minmax(320px, 460px); gap: 3rem; align-content: center; justify-content: center; padding: 2rem; }
 .login-intro { display: flex; flex-direction: column; gap: 0.8rem; justify-content: center; }
 .login-intro h1 { font-size: 2.1rem; }

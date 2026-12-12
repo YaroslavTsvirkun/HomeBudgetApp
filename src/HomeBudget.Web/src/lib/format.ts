@@ -10,7 +10,7 @@ import {
 
 const LOCALE = "uk-UA";
 
-/** Formats an amount with its ISO currency code, e.g. "1 250,50 грн". */
+/** Форматує суму з кодом валюти ISO, наприклад «1 250,50 грн». */
 export function formatMoney(amount: number, currency: string): string {
   try {
     return new Intl.NumberFormat(LOCALE, { style: "currency", currency, minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount);
@@ -27,7 +27,7 @@ export function formatPercent(value: number | null | undefined): string {
   return value === null || value === undefined ? "—" : `${formatNumber(value, 1)} %`;
 }
 
-/** "2026-12-05" → "05.12.2026" without time-zone shifts. */
+/** "2026-12-05" → "05.12.2026" без зсуву через часовий пояс. */
 export function formatDate(isoDate: string | null | undefined): string {
   if (!isoDate) {
     return "—";
@@ -46,7 +46,7 @@ const monthNamesFull = [
   "Липень", "Серпень", "Вересень", "Жовтень", "Листопад", "Грудень",
 ];
 
-/** "2026-12" → "гру 2026" (short) or "Грудень 2026" (long). */
+/** "2026-12" → "гру 2026" (коротко) або "Грудень 2026" (повністю). */
 export function formatMonth(month: string, long = false): string {
   const [year, number] = month.split("-");
   const index = Number(number) - 1;
@@ -84,7 +84,7 @@ export const auditActionLabels: Record<AuditAction, string> = {
   [AuditAction.Deleted]: "Видалено",
 };
 
-/** Unit names for "every N …" pickers. */
+/** Назви одиниць для полів «кожні N …». */
 export const frequencyUnitLabels: Record<RecurrenceFrequency, string> = {
   [RecurrenceFrequency.Daily]: "Дні",
   [RecurrenceFrequency.Weekly]: "Тижні",
@@ -106,7 +106,7 @@ const frequencySingle: Record<RecurrenceFrequency, string> = {
   [RecurrenceFrequency.Yearly]: "Щороку",
 };
 
-/** Ukrainian plural form: 1 місяць, 2 місяці, 5 місяців. */
+/** Українська форма множини: 1 місяць, 2 місяці, 5 місяців. */
 export function plural(count: number, forms: [string, string, string]): string {
   const mod10 = count % 10;
   const mod100 = count % 100;
@@ -119,7 +119,7 @@ export function plural(count: number, forms: [string, string, string]): string {
   return forms[2];
 }
 
-/** "Щомісяця" for interval 1, "Кожні 3 місяці" otherwise. */
+/** «Щомісяця» для інтервалу 1, інакше «Кожні 3 місяці». */
 export function formatSchedule(frequency: RecurrenceFrequency, interval: number): string {
   if (interval === 1) {
     return frequencySingle[frequency];

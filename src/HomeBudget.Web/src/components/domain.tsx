@@ -6,29 +6,29 @@ import { sortAsTree } from "../session/household";
 import { EnumSelect } from "./forms";
 import { Field, Money, Segmented } from "./ui";
 
-/** Order in which kinds are offered everywhere: expenses are recorded far more often. */
+/** Порядок, у якому типи операцій пропонуються всюди: витрати вносять значно частіше. */
 export const categoryKinds = [CategoryKind.Expense, CategoryKind.Income] as const;
 
 export const paymentMethods = Object.values(PaymentMethod);
 
-/** Expense / income switch; plural captions suit filters and reports. */
+/** Перемикач витрата / дохід; підписи в множині підходять для фільтрів і звітів. */
 export function KindSwitch({ value, onChange, plural = false }: { value: CategoryKind; onChange: (kind: CategoryKind) => void; plural?: boolean }) {
   const labels = plural ? kindPluralLabels : kindLabels;
   return <Segmented value={value} options={categoryKinds.map((k) => ({ value: k, label: labels[k] }))} onChange={onChange} />;
 }
 
-/** Amount of a transaction signed by its kind: incomes positive, expenses negative. */
+/** Сума транзакції зі знаком за її типом: доходи додатні, витрати від'ємні. */
 export function KindMoney({ kind, amount, currency }: { kind: CategoryKind; amount: number; currency: string }) {
   return <Money amount={kind === CategoryKind.Income ? amount : -amount} currency={currency} signed />;
 }
 
-/** Categories as an indented tree, optionally limited to one kind; archived ones only when asked for. */
+/** Категорії деревом із відступами, за потреби лише одного типу; архівні — тільки на запит. */
 export function CategorySelect({ id, categories, value, onChange, placeholder, kind, includeArchived = false, required = false }: {
   id: string;
   categories: Category[] | undefined;
   value: string;
   onChange: (categoryId: string) => void;
-  /** Caption of the empty choice: a prompt for required selects, "all" for filters. */
+  /** Підпис порожнього варіанта: підказка для обов'язкових списків, «усі» для фільтрів. */
   placeholder: string;
   kind?: CategoryKind;
   includeArchived?: boolean;
@@ -56,8 +56,8 @@ export function PaymentMethodSelect({ id, value, onChange }: { id: string; value
 }
 
 /**
- * Preset periods plus an arbitrary range. The page keeps the period itself and starts it with defaultPeriod(),
- * which matches the preset selected here initially.
+ * Готові періоди та довільний діапазон. Сам період зберігає сторінка й починає його з defaultPeriod(),
+ * що відповідає пресету, обраному тут спочатку.
  */
 export function PeriodFilter({ period, onChange }: { period: Period; onChange: (period: Period) => void }) {
   const [preset, setPreset] = useState<PresetKey | "custom">(defaultPreset);

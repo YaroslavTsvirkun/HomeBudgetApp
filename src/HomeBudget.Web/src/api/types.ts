@@ -1,10 +1,10 @@
-// Shapes of the HomeBudget API contracts (src/HomeBudget.Application/Features). Every response is
-// validated against these schemas at runtime, so the inferred types below are guaranteed, not assumed.
-// Dates travel as ISO strings: DateOnly as "yyyy-MM-dd", DateTimeOffset as full ISO timestamps.
+// Структури контрактів API HomeBudget (src/HomeBudget.Application/Features). Кожна відповідь
+// перевіряється цими схемами під час виконання, тож виведені нижче типи гарантовані, а не припущені.
+// Дати передаються рядками ISO: DateOnly як "yyyy-MM-dd", DateTimeOffset як повна позначка часу ISO.
 
 import { z } from "zod";
 
-// Enumerations mirror the API's string enums: use the constants in code, the types in signatures.
+// Переліки повторюють рядкові enum'и API: у коді використовуйте константи, у сигнатурах — типи.
 export const CategoryKind = {
   Income: "Income",
   Expense: "Expense",
@@ -56,8 +56,8 @@ export const AuditAction = {
 export type AuditAction = (typeof AuditAction)[keyof typeof AuditAction];
 
 /**
- * Entities the API writes to the audit trail (CLR type names). The trail keeps `entityType` as a plain
- * string so that entries of entities added later still load; use isEnumValue to narrow it.
+ * Сутності, які API записує в журнал аудиту (імена типів CLR). Журнал зберігає `entityType` звичайним
+ * рядком, щоб записи сутностей, доданих пізніше, теж завантажувалися; звужуйте його через isEnumValue.
  */
 export const AuditEntityType = {
   User: "User",
@@ -72,7 +72,7 @@ export const AuditEntityType = {
 } as const;
 export type AuditEntityType = (typeof AuditEntityType)[keyof typeof AuditEntityType];
 
-/** Body of every "create" endpoint: the identifier of the new entity. */
+/** Тіло відповіді кожного ендпоінта створення: ідентифікатор нової сутності. */
 export const idResponseSchema = z.object({
   id: z.string(),
 });
@@ -322,7 +322,7 @@ export const auditEntrySchema = z.object({
 });
 export type AuditEntry = z.infer<typeof auditEntrySchema>;
 
-/** One entry of RFC 9457 `errors` extension produced by the API for validation failures. */
+/** Один запис розширення `errors` за RFC 9457, яке API формує для помилок валідації. */
 export const problemDetailSchema = z.object({
   code: z.string(),
   message: z.string(),

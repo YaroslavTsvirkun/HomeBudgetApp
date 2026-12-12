@@ -18,7 +18,7 @@ type KindFilter = "all" | CategoryKind;
 const kindFilters: readonly KindFilter[] = ["all", ...categoryKinds];
 const kindFilterLabels: Record<KindFilter, string> = { all: "Усі", ...kindPluralLabels };
 
-/** The API returns at most this many transactions per request. */
+/** Найбільша кількість транзакцій, яку API повертає за один запит. */
 const pageSize = 200;
 
 export function TransactionsPage() {

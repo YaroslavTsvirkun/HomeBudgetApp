@@ -1,5 +1,5 @@
-// Ukrainian texts for the failure codes of the HomeBudget API.
-// Unknown codes fall back to the server message, so new rules never show an empty error.
+// Українські тексти для кодів помилок API HomeBudget.
+// Для невідомих кодів показується повідомлення сервера, тож нові правила ніколи не дають порожньої помилки.
 const messages: Record<string, string> = {
   "api.contract": "Сервер повернув дані в неочікуваному форматі. Оновіть сторінку; якщо не допоможе — оновіть застосунок.",
   "access.forbidden": "Недостатньо прав для цієї дії.",

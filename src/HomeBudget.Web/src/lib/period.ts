@@ -1,4 +1,4 @@
-// Calendar helpers working on ISO dates ("yyyy-MM-dd") in local time, matching DateOnly on the server.
+// Календарні функції для дат ISO ("yyyy-MM-dd") у місцевому часі, як DateOnly на сервері.
 
 export interface Period {
   from: string;
@@ -15,7 +15,7 @@ export function today(): string {
   return toIsoDate(new Date());
 }
 
-/** "2026-12" of the given ISO date. */
+/** "2026-12" із заданої дати ISO. */
 export function monthOf(isoDate: string): string {
   return isoDate.slice(0, 7);
 }
@@ -42,7 +42,7 @@ export const presetLabels: Record<PresetKey, string> = {
   thisYear: "Цей рік",
 };
 
-/** Preset selected when a page with a period filter opens. */
+/** Пресет, обраний під час відкриття сторінки з фільтром періоду. */
 export const defaultPreset: PresetKey = "thisMonth";
 
 export function defaultPeriod(): Period {

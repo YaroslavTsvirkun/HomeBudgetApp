@@ -1,7 +1,7 @@
 import type { FormEvent, ReactNode } from "react";
 import { ErrorBox, Modal } from "./ui";
 
-/** Form that runs the handler instead of reloading the page; the failure of the action is shown between the fields and the buttons. */
+/** Форма, що викликає обробник замість перезавантаження сторінки; помилка дії показується між полями та кнопками. */
 export function Form({ onSubmit, error, actions, children }: { onSubmit: () => void; error?: unknown; actions: ReactNode; children: ReactNode }) {
   return (
     <form
@@ -30,7 +30,7 @@ export function SubmitButton({ pending, disabled = false, secondary = false, chi
   );
 }
 
-/** Dialog with a form: fields go to children, Cancel and submit buttons are added at the bottom. */
+/** Діалог із формою: поля передаються в children, кнопки «Скасувати» та надсилання додаються внизу. */
 export function FormModal({ title, onClose, onSubmit, error, pending, submitLabel = "Зберегти", children }: {
   title: string;
   onClose: () => void;
@@ -58,14 +58,14 @@ export function FormModal({ title, onClose, onSubmit, error, pending, submitLabe
   );
 }
 
-/** Select over a fixed set of string values; only those values ever reach onChange. */
+/** Список із фіксованого набору рядкових значень; в onChange потрапляють лише вони. */
 export function EnumSelect<T extends string>({ id, value, values, labels, onChange, label }: {
   id?: string;
   value: T;
   values: readonly T[];
   labels: Readonly<Record<T, string>>;
   onChange: (value: T) => void;
-  /** Accessible name when the select has no visible label. */
+  /** Доступна назва, коли список не має видимого підпису. */
   label?: string;
 }) {
   return (
@@ -85,14 +85,14 @@ export function EnumSelect<T extends string>({ id, value, values, labels, onChan
   );
 }
 
-/** Money amount with up to two decimals; both "," and "." are accepted as the separator. */
+/** Грошова сума з не більш ніж двома знаками після коми; роздільником може бути і «,», і «.». */
 export function AmountInput({ id, value, onChange }: { id: string; value: string; onChange: (value: string) => void }) {
   return (
     <input id={id} inputMode="decimal" value={value} onChange={(e) => onChange(e.target.value)} required pattern="\d+([.,]\d{1,2})?" placeholder="0,00" />
   );
 }
 
-/** Three-letter ISO 4217 currency code. */
+/** Трилітерний код валюти ISO 4217. */
 export function CurrencyInput({ id, value, onChange }: { id: string; value: string; onChange: (value: string) => void }) {
   return <input id={id} value={value} onChange={(e) => onChange(e.target.value)} required minLength={3} maxLength={3} className="narrow" />;
 }

@@ -1,5 +1,5 @@
-// Development sign-in: the API identifies the user by the X-User-Id header, so the client
-// remembers the accounts used on this device. Replace with OpenID Connect together with the API.
+// Вхід для розробки: API визначає користувача за заголовком X-User-Id, тож клієнт
+// пам'ятає акаунти, якими користувалися на цьому пристрої. Замінити на OpenID Connect разом з API.
 
 import { z } from "zod";
 
@@ -15,7 +15,7 @@ interface StoredSession {
   accounts: Account[];
 }
 
-/** Storage is outside our control: damaged accounts are dropped one by one, anything else falls back to empty. */
+/** Сховище поза нашим контролем: пошкоджені акаунти відкидаються поодинці, а за будь-якої іншої проблеми сесія стає порожньою. */
 const storedSessionSchema = z.object({
   currentId: z.string().nullable().catch(null),
   accounts: z.array(z.unknown()).catch([]),
@@ -45,7 +45,7 @@ export function saveSession(session: StoredSession, storage: Storage = localStor
   storage.setItem(KEY, JSON.stringify(session));
 }
 
-/** Adds or refreshes an account and makes it current. */
+/** Додає або оновлює акаунт і робить його поточним. */
 export function signIn(session: StoredSession, account: Account): StoredSession {
   return {
     currentId: account.id,

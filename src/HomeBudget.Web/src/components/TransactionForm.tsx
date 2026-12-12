@@ -18,7 +18,7 @@ interface Props {
   onClose: () => void;
 }
 
-/** Records a new income or expense, or edits an existing transaction. */
+/** Вносить новий дохід чи витрату або змінює наявну транзакцію. */
 export function TransactionForm({ household, transaction, initialKind = CategoryKind.Expense, onClose }: Props) {
   const invalidate = useInvalidate();
   const toasts = useToasts();

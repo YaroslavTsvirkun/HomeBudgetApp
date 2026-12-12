@@ -9,7 +9,7 @@ import { roleLabels } from "../lib/format";
 import { normalizeCurrency } from "../lib/input";
 import { useSession, useSignOut } from "../session/SessionContext";
 
-/** Entry point after sign-in: opens the only household directly, otherwise lets the user pick or create one. */
+/** Точка входу після входу в систему: одразу відкриває єдине домогосподарство, інакше дає обрати чи створити його. */
 export function HomeRedirect() {
   const households = useHouseholds();
   if (households.isPending) {

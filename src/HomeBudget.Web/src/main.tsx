@@ -13,7 +13,7 @@ const queryClient = new QueryClient({
     queries: {
       staleTime: 30_000,
       refetchOnWindowFocus: false,
-      // Client errors (validation, access) will not fix themselves on retry.
+      // Помилки клієнта (валідація, доступ) не зникнуть від повторної спроби.
       retry: (count, error) => !(error instanceof ApiError && error.status < 500) && count < 2,
     },
   },

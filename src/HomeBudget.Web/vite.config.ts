@@ -1,8 +1,8 @@
 import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 
-// Aspire passes the API address through service discovery variables;
-// a standalone `npm run dev` falls back to the API's launch profile.
+// Aspire передає адресу API через змінні service discovery;
+// окремий `npm run dev` бере адресу з профілю запуску API.
 const apiTarget =
   process.env.services__api__https__0 ??
   process.env.services__api__http__0 ??

@@ -11,7 +11,7 @@ interface Toast {
 
 interface ToastApi {
   show: (tone: Tone, title: string, text?: string) => void;
-  /** Error handler for a mutation: shows the title with the (already translated) reason. */
+  /** Обробник помилки мутації: показує заголовок разом із (уже перекладеною) причиною. */
   failed: (title: string) => (error: Error) => void;
 }
 

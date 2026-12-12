@@ -4,7 +4,7 @@ import { budgetsApi, categoriesApi, householdsApi, recurringApi, reportsApi, tra
 import type { CategoryKind } from "./types";
 import type { Period } from "../lib/period";
 
-// Every cached response of a household lives under ["household", id], so one invalidation refreshes them all.
+// Усі закешовані відповіді домогосподарства лежать під ключем ["household", id], тож одна інвалідація оновлює їх усі.
 export const queryKeys = {
   households: ["households"] as const,
   household: (householdId: string) => ["household", householdId] as const,
@@ -51,7 +51,7 @@ export function useSummary(householdId: string, period: Period) {
   return useQuery({ queryKey: queryKeys.summary(householdId, period), queryFn: () => reportsApi.summary(householdId, period.from, period.to) });
 }
 
-/** Monthly trend for the period, or the server's default range (the last 12 months) without one. */
+/** Помісячна динаміка за період, а без нього — за типовий діапазон сервера (останні 12 місяців). */
 export function useTrend(householdId: string, period?: Period) {
   return useQuery({ queryKey: queryKeys.trend(householdId, period), queryFn: () => reportsApi.trend(householdId, period?.from, period?.to) });
 }
@@ -67,7 +67,7 @@ export function useAudit(householdId: string, take: number) {
   return useQuery({ queryKey: queryKeys.audit(householdId, take), queryFn: () => reportsApi.audit(householdId, take) });
 }
 
-/** Refreshes cached data after a change: everything of one household, or the list of households. */
+/** Оновлює кешовані дані після зміни: усе, що стосується одного домогосподарства, або список домогосподарств. */
 export function useInvalidate() {
   const queryClient = useQueryClient();
   return useMemo(

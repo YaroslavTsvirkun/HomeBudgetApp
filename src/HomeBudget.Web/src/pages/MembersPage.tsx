@@ -31,7 +31,7 @@ export function MembersPage() {
 
   const members = useMembers(household.id);
 
-  // Roles and the name are also shown in the list of households.
+  // Ролі та назва показуються також у списку домогосподарств.
   const refresh = async () => {
     await invalidate.household(household.id);
     await invalidate.households();

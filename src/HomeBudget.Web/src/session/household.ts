@@ -4,7 +4,7 @@ import { HouseholdRole, type Category, type Household } from "../api/types";
 
 const rank: Record<HouseholdRole, number> = { [HouseholdRole.Viewer]: 0, [HouseholdRole.Member]: 1, [HouseholdRole.Owner]: 2 };
 
-/** Mirrors HouseholdAccessLevel on the server: Read = Viewer, Write = Member, Manage = Owner. */
+/** Відповідає HouseholdAccessLevel на сервері: Read = Viewer, Write = Member, Manage = Owner. */
 export function hasRole(role: HouseholdRole, required: HouseholdRole): boolean {
   return rank[role] >= rank[required];
 }
@@ -15,7 +15,7 @@ export interface HouseholdContext {
   canManage: boolean;
 }
 
-/** The household from the route; pages under /h/:householdId render only after it is loaded. */
+/** Домогосподарство з маршруту; сторінки під /h/:householdId рендеряться лише після його завантаження. */
 export function useHousehold(): HouseholdContext {
   const { householdId } = useParams();
   const { data } = useHouseholds();
@@ -35,7 +35,7 @@ export interface CategoryNode {
   depth: number;
 }
 
-/** Categories ordered as a tree: every parent followed by its children. */
+/** Категорії, впорядковані деревом: за кожною батьківською йдуть її дочірні. */
 export function sortAsTree(categories: Category[]): CategoryNode[] {
   const byName = (a: Category, b: Category) => a.name.localeCompare(b.name, "uk");
   const roots = categories.filter((c) => !c.parentId || !categories.some((p) => p.id === c.parentId)).sort(byName);

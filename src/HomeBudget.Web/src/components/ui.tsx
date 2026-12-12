@@ -43,7 +43,7 @@ export function Badge({ tone = "neutral", children }: { tone?: "neutral" | "good
   return <span className={`badge tone-${tone}`}>{children}</span>;
 }
 
-/** Spending bar of a budget with the alert threshold mark and the end-of-month forecast. */
+/** Смуга витрат бюджету з позначкою порогу попередження та прогнозом на кінець місяця. */
 export function BudgetBar({ budget }: { budget: BudgetItem }) {
   const used = Math.min(budget.usedPercent, 100);
   const projected = Math.min(budget.limit > 0 ? (budget.projectedSpent / budget.limit) * 100 : budget.usedPercent, 100);
@@ -95,8 +95,8 @@ interface QueryLike<T> {
 }
 
 /**
- * Loading indicator, error and empty-state message of a query. Lists count as empty when they have no items;
- * other data needs isEmpty.
+ * Індикатор завантаження, помилка й повідомлення про порожній результат запиту. Список вважається порожнім,
+ * коли в ньому немає елементів; для інших даних потрібен isEmpty.
  */
 export function QueryState<T>({ query, empty, isEmpty }: { query: QueryLike<T>; empty?: ReactNode; isEmpty?: (data: T) => boolean }) {
   const data = query.data;
@@ -110,7 +110,7 @@ export function QueryState<T>({ query, empty, isEmpty }: { query: QueryLike<T>; 
   );
 }
 
-/** Scrollable table: the header cells go to head, the rows to children. */
+/** Таблиця з прокручуванням: клітинки заголовка передаються в head, рядки — в children. */
 export function DataTable({ head, children }: { head: ReactNode; children: ReactNode }) {
   return (
     <div className="table-wrap">
@@ -124,7 +124,7 @@ export function DataTable({ head, children }: { head: ReactNode; children: React
   );
 }
 
-/** Key figure: a caption, the value and an optional explanation below. */
+/** Ключовий показник: підпис, значення й необов'язкове пояснення під ним. */
 export function Kpi({ label, children, hint, tone }: { label: string; children: ReactNode; hint?: ReactNode; tone?: "positive" | "negative" }) {
   return (
     <div className="kpi">
@@ -135,22 +135,22 @@ export function Kpi({ label, children, hint, tone }: { label: string; children: 
   );
 }
 
-/** The first letter of a name in a circle. */
+/** Перша літера імені в колі. */
 export function Avatar({ name, small = false }: { name: string; small?: boolean }) {
   return <span className={small ? "avatar small" : "avatar"}>{name.slice(0, 1).toUpperCase()}</span>;
 }
 
-/** Secondary line under the main text of a table cell. */
+/** Додатковий рядок під основним текстом клітинки таблиці. */
 export function SubText({ children }: { children: ReactNode }) {
   return <small className="muted block">{children}</small>;
 }
 
-/** Explanatory remark below a card or a table. */
+/** Пояснювальна примітка під карткою чи таблицею. */
 export function Note({ children }: { children: ReactNode }) {
   return <p className="muted small">{children}</p>;
 }
 
-/** Compact secondary button used for row actions. */
+/** Компактна другорядна кнопка для дій у рядках. */
 export function ActionButton({ onClick, children, disabled }: { onClick: () => void; children: ReactNode; disabled?: boolean }) {
   return <button type="button" className="btn btn-ghost btn-small" onClick={onClick} disabled={disabled}>{children}</button>;
 }
@@ -175,7 +175,7 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
   );
 }
 
-/** A button that asks for a second click before running a destructive action. */
+/** Кнопка, що просить повторного натискання перед незворотною дією. */
 export function ConfirmButton({ onConfirm, children, confirmText = "Підтвердити?", className = "btn btn-ghost btn-small", disabled }: {
   onConfirm: () => void;
   children: ReactNode;

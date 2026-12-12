@@ -16,7 +16,7 @@ const sections = [
   { to: "audit", label: "Журнал аудиту", icon: "✓" },
 ];
 
-/** Shell for pages of one household: navigation, household switcher and the signed-in user. */
+/** Каркас сторінок одного домогосподарства: навігація, перемикач домогосподарств і поточний користувач. */
 export function HouseholdLayout() {
   const { householdId } = useParams();
   const navigate = useNavigate();

@@ -55,7 +55,7 @@ export function useSession(): SessionValue {
   return value;
 }
 
-/** Signs out and returns to the sign-in page. */
+/** Виходить із акаунта й повертає на сторінку входу. */
 export function useSignOut(): () => void {
   const { signOut } = useSession();
   const navigate = useNavigate();
@@ -65,7 +65,7 @@ export function useSignOut(): () => void {
   };
 }
 
-/** The signed-in account; only for pages rendered behind the sign-in guard. */
+/** Поточний акаунт; лише для сторінок, захищених перевіркою входу. */
 export function useAccount(): Account {
   const { account } = useSession();
   if (!account) {

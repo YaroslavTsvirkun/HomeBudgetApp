@@ -6,7 +6,7 @@ export const palette = ["#2f6f5e", "#d08c32", "#4a74b8", "#b85450", "#7a5ea8", "
 
 const compact = (value: number) => new Intl.NumberFormat("uk-UA", { notation: "compact", maximumFractionDigits: 1 }).format(value);
 
-/** Monthly incomes and expenses as bars, with the balance of each month as a line. */
+/** Доходи й витрати за місяцями стовпчиками, а баланс кожного місяця — лінією. */
 export function TrendChart({ points, currency, height = 280 }: { points: TrendPoint[]; currency: string; height?: number }) {
   const data = points.map((p) => ({ ...p, label: formatMonth(p.month) }));
   return (
@@ -25,7 +25,7 @@ export function TrendChart({ points, currency, height = 280 }: { points: TrendPo
   );
 }
 
-/** Donut of category shares with the total in the middle. */
+/** Кільцева діаграма часток категорій із загальною сумою в центрі. */
 export function ShareChart({ shares, total, currency }: { shares: CategoryShare[]; total: number; currency: string }) {
   const top = shares.slice(0, 8);
   const rest = shares.slice(8).reduce((sum, s) => sum + s.amount, 0);
