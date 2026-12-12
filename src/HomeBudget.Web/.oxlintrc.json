@@ -27,7 +27,7 @@
     "import/no-cycle": "error",
     "eqeqeq": "error",
     "no-console": ["error", { "allow": ["error"] }],
-    "import/no-unassigned-import": ["error", { "allow": ["**/*.css"] }],
+    "import/no-unassigned-import": ["error", { "allow": ["**/*.css", "@testing-library/jest-dom/vitest"] }],
     // Смуга бюджету малює прогноз поверх заповнення, тож <progress> не підходить; перемикач — група кнопок, а не поля форми для <fieldset>.
     "jsx-a11y/prefer-tag-over-role": "off",
     // Клік по тлу й Esc закривають модальний <dialog>.
