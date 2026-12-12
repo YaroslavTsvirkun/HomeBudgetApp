@@ -4,14 +4,14 @@ import { budgetsApi } from "../api/endpoints";
 import { useBudgetStatus, useCategories, useInvalidate } from "../api/queries";
 import { CategoryKind, type BudgetItem, type Household } from "../api/types";
 import { CategorySelect } from "../components/domain";
-import { AmountInput, CurrencyInput, FormModal } from "../components/forms";
+import { AmountInput, CurrencyInput, FormModal, useForm } from "../components/forms";
 import { useToasts } from "../components/Toasts";
 import { ActionButton, BudgetBar, Card, ConfirmButton, Field, Money, PageHeader, QueryState, StateBadge } from "../components/ui";
 import { formatMonth, formatPercent } from "../lib/format";
-import { normalizeCurrency, parseAmount } from "../lib/input";
 import { addMonths, monthOf, today } from "../lib/period";
 import { readMonth, useFilterParams } from "../lib/searchParams";
 import { totalsByCurrency } from "../lib/totals";
+import { budgetFormSchema, type BudgetFormValues, type BudgetInput } from "../lib/validation";
 import { useHousehold } from "../session/household";
 
 export function BudgetsPage() {
@@ -108,18 +108,13 @@ function BudgetForm({ household, budget, onClose }: { household: Household; budg
   const invalidate = useInvalidate();
   const toasts = useToasts();
   const categories = useCategories(household.id);
-  const [categoryId, setCategoryId] = useState(budget?.categoryId ?? "");
-  const [limit, setLimit] = useState(budget ? String(budget.limit) : "");
-  const [currency, setCurrency] = useState(budget?.currency ?? household.baseCurrency);
-  const [threshold, setThreshold] = useState(String(budget?.alertThresholdPercent ?? 80));
 
   const save = useMutation({
-    mutationFn: async () => {
-      const input = { limit: parseAmount(limit), currency: normalizeCurrency(currency), alertThresholdPercent: Number(threshold) };
+    mutationFn: async (input: BudgetInput) => {
       if (budget) {
-        await budgetsApi.update(household.id, budget.budgetId, input);
+        await budgetsApi.update(household.id, budget.budgetId, { limit: input.limit, currency: input.currency, alertThresholdPercent: input.alertThresholdPercent });
       } else {
-        await budgetsApi.create(household.id, { ...input, categoryId });
+        await budgetsApi.create(household.id, input);
       }
     },
     onSuccess: async () => {
@@ -129,27 +124,39 @@ function BudgetForm({ household, budget, onClose }: { household: Household; budg
     },
   });
 
+  const form = useForm(
+    budgetFormSchema(budget === undefined),
+    (): BudgetFormValues => ({
+      categoryId: budget?.categoryId ?? "",
+      limit: budget ? String(budget.limit) : "",
+      currency: budget?.currency ?? household.baseCurrency,
+      threshold: String(budget?.alertThresholdPercent ?? 80),
+    }),
+    (input) => save.mutate(input),
+  );
+  const { values, set, errors } = form;
+
   return (
     <FormModal
       title={budget ? `Ліміт «${budget.categoryName}»` : "Новий ліміт"}
       onClose={onClose}
-      onSubmit={() => save.mutate()}
+      onSubmit={form.submit}
       error={save.error}
       pending={save.isPending}
     >
       {budget ? null : (
-        <Field label="Категорія витрат" hint="Ліміт батьківської категорії охоплює всі її підкатегорії.">
-          {(id) => (
-            <CategorySelect id={id} categories={categories.data} kind={CategoryKind.Expense} value={categoryId} onChange={setCategoryId} placeholder="Оберіть категорію" required />
+        <Field label="Категорія витрат" hint="Ліміт батьківської категорії охоплює всі її підкатегорії." error={errors.categoryId}>
+          {(id, aria) => (
+            <CategorySelect id={id} aria={aria} categories={categories.data} kind={CategoryKind.Expense} value={values.categoryId} onChange={(v) => set("categoryId", v)} placeholder="Оберіть категорію" required />
           )}
         </Field>
       )}
       <div className="row">
-        <Field label="Ліміт на місяць">{(id) => <AmountInput id={id} value={limit} onChange={setLimit} />}</Field>
-        <Field label="Валюта">{(id) => <CurrencyInput id={id} value={currency} onChange={setCurrency} />}</Field>
+        <Field label="Ліміт на місяць" error={errors.limit}>{(id, aria) => <AmountInput id={id} aria={aria} value={values.limit} onChange={(v) => set("limit", v)} />}</Field>
+        <Field label="Валюта" error={errors.currency}>{(id, aria) => <CurrencyInput id={id} aria={aria} value={values.currency} onChange={(v) => set("currency", v)} />}</Field>
       </div>
-      <Field label={`Поріг попередження: ${threshold} %`} hint="Після досягнення порогу під час внесення витрати з’являється попередження.">
-        {(id) => <input id={id} type="range" min={1} max={100} value={threshold} onChange={(e) => setThreshold(e.target.value)} />}
+      <Field label={`Поріг попередження: ${values.threshold} %`} hint="Після досягнення порогу під час внесення витрати з’являється попередження." error={errors.threshold}>
+        {(id, aria) => <input id={id} type="range" min={1} max={100} value={values.threshold} onChange={(e) => set("threshold", e.target.value)} {...aria} />}
       </Field>
     </FormModal>
   );

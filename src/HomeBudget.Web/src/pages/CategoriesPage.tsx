@@ -1,14 +1,14 @@
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { categoriesApi } from "../api/endpoints";
+import { categoriesApi, type CategoryInput } from "../api/endpoints";
 import { useCategories, useInvalidate } from "../api/queries";
 import type { Category, CategoryKind, Household } from "../api/types";
 import { categoryKinds } from "../components/domain";
-import { FormModal } from "../components/forms";
+import { FormModal, useForm } from "../components/forms";
 import { useToasts } from "../components/Toasts";
 import { ActionButton, Badge, Card, ConfirmButton, Empty, Field, PageHeader, QueryState } from "../components/ui";
 import { kindPluralLabels } from "../lib/format";
-import { optionalText } from "../lib/input";
+import { categoryFormSchema, type CategoryFormValues } from "../lib/validation";
 import { sortAsTree, useHousehold } from "../session/household";
 
 export function CategoriesPage() {
@@ -94,19 +94,14 @@ function CategoryForm({ household, category, kind, parentId, parents, onClose }:
 }) {
   const invalidate = useInvalidate();
   const toasts = useToasts();
-  const [name, setName] = useState(category?.name ?? "");
-  const [color, setColor] = useState(category?.color ?? "#2f6f5e");
-  const [icon, setIcon] = useState(category?.icon ?? "");
-  const [parent, setParent] = useState(parentId ?? "");
   const topLevel = parents.filter((p) => p.kind === kind && !p.parentId && !p.isArchived);
 
   const save = useMutation({
-    mutationFn: async () => {
-      const common = { name: name.trim(), color, icon: optionalText(icon) };
+    mutationFn: async (input: CategoryInput) => {
       if (category) {
-        await categoriesApi.update(household.id, category.id, common);
+        await categoriesApi.update(household.id, category.id, { name: input.name, color: input.color, icon: input.icon });
       } else {
-        await categoriesApi.create(household.id, { ...common, kind, parentId: parent || null });
+        await categoriesApi.create(household.id, input);
       }
     },
     onSuccess: async () => {
@@ -116,19 +111,33 @@ function CategoryForm({ household, category, kind, parentId, parents, onClose }:
     },
   });
 
+  const form = useForm(
+    categoryFormSchema(kind),
+    (): CategoryFormValues => ({
+      name: category?.name ?? "",
+      parent: parentId ?? "",
+      color: category?.color ?? "#2f6f5e",
+      icon: category?.icon ?? "",
+    }),
+    (input) => save.mutate(input),
+  );
+  const { values, set, errors } = form;
+
   return (
     <FormModal
       title={category ? `Категорія «${category.name}»` : `Нова категорія: ${kindPluralLabels[kind].toLowerCase()}`}
       onClose={onClose}
-      onSubmit={() => save.mutate()}
+      onSubmit={form.submit}
       error={save.error}
       pending={save.isPending}
     >
-      <Field label="Назва">{(id) => <input id={id} value={name} onChange={(e) => setName(e.target.value)} required maxLength={64} />}</Field>
+      <Field label="Назва" error={errors.name}>
+        {(id, aria) => <input id={id} value={values.name} onChange={(e) => set("name", e.target.value)} required maxLength={64} {...aria} />}
+      </Field>
       {category ? null : (
         <Field label="Батьківська категорія">
           {(id) => (
-            <select id={id} value={parent} onChange={(e) => setParent(e.target.value)}>
+            <select id={id} value={values.parent} onChange={(e) => set("parent", e.target.value)}>
               <option value="">— немає (верхній рівень) —</option>
               {topLevel.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select>
@@ -136,8 +145,10 @@ function CategoryForm({ household, category, kind, parentId, parents, onClose }:
         </Field>
       )}
       <div className="row">
-        <Field label="Колір">{(id) => <input id={id} type="color" value={color} onChange={(e) => setColor(e.target.value)} />}</Field>
-        <Field label="Значок (емодзі)">{(id) => <input id={id} value={icon} onChange={(e) => setIcon(e.target.value)} maxLength={32} className="narrow" />}</Field>
+        <Field label="Колір">{(id) => <input id={id} type="color" value={values.color} onChange={(e) => set("color", e.target.value)} />}</Field>
+        <Field label="Значок (емодзі)" error={errors.icon}>
+          {(id, aria) => <input id={id} value={values.icon} onChange={(e) => set("icon", e.target.value)} maxLength={32} className="narrow" {...aria} />}
+        </Field>
       </div>
     </FormModal>
   );

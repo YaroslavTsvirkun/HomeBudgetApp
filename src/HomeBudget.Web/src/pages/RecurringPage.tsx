@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { recurringApi } from "../api/endpoints";
+import { recurringApi, type RecurringInput } from "../api/endpoints";
 import { useCategories, useInvalidate, useRecurring } from "../api/queries";
 import {
   CategoryKind,
@@ -11,12 +11,12 @@ import {
   type RecurringItem,
 } from "../api/types";
 import { CategorySelect, KindMoney, KindSwitch, PaymentMethodSelect } from "../components/domain";
-import { AmountInput, CurrencyInput, EnumSelect, FormModal } from "../components/forms";
+import { AmountInput, CurrencyInput, EnumSelect, FormModal, useForm } from "../components/forms";
 import { useToasts } from "../components/Toasts";
 import { ActionButton, Badge, Card, ConfirmButton, DataTable, Field, Kpi, Money, Note, PageHeader, QueryState, SubText } from "../components/ui";
 import { formatDate, formatSchedule, frequencyUnitLabels, kindLabels, templateStateLabels } from "../lib/format";
-import { normalizeCurrency, optionalText, parseAmount } from "../lib/input";
 import { today } from "../lib/period";
+import { recurringFormSchema, type RecurringFormValues } from "../lib/validation";
 import { useAccount } from "../session/SessionContext";
 import { useHousehold } from "../session/household";
 
@@ -144,35 +144,22 @@ function RecurringForm({ household, template, onClose }: { household: Household;
   const categories = useCategories(household.id);
   const editing = template !== undefined;
 
-  const [kind, setKind] = useState<CategoryKind>(template?.kind ?? CategoryKind.Expense);
-  const [categoryId, setCategoryId] = useState(template?.categoryId ?? "");
-  const [amount, setAmount] = useState(template ? String(template.amount) : "");
-  const [currency, setCurrency] = useState(template?.currency ?? household.baseCurrency);
-  const [frequency, setFrequency] = useState<RecurrenceFrequency>(template?.frequency ?? RecurrenceFrequency.Monthly);
-  const [every, setEvery] = useState(String(template?.interval ?? 1));
-  const [startsOn, setStartsOn] = useState(template?.startsOn ?? today());
-  const [endsOn, setEndsOn] = useState(template?.endsOn ?? "");
-  const [counterparty, setCounterparty] = useState(template?.counterparty ?? "");
-  const [note, setNote] = useState(template?.note ?? "");
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(template?.paymentMethod ?? PaymentMethod.Card);
-
   const save = useMutation({
-    mutationFn: async () => {
-      const common = {
-        categoryId,
-        amount: parseAmount(amount),
-        currency: normalizeCurrency(currency),
-        note: optionalText(note),
-        counterparty: optionalText(counterparty),
-        paymentMethod: kind === CategoryKind.Expense ? paymentMethod : null,
-      };
+    mutationFn: async (input: RecurringInput) => {
       if (editing) {
-        await recurringApi.update(household.id, template.id, common);
+        await recurringApi.update(household.id, template.id, {
+          categoryId: input.categoryId,
+          amount: input.amount,
+          currency: input.currency,
+          note: input.note,
+          counterparty: input.counterparty,
+          paymentMethod: input.paymentMethod,
+        });
         return false;
       }
-      await recurringApi.create(household.id, { ...common, frequency, interval: Number(every), startsOn, endsOn: endsOn || null });
+      await recurringApi.create(household.id, input);
       // Сервер вносить операції лише під час обробки шаблонів; дати, що вже настали, дозаповнюються після збереження.
-      return startsOn <= today();
+      return input.startsOn <= today();
     },
     onSuccess: async (catchUp) => {
       // Тут шаблон уже збережено: спершу закриваємо форму, щоб збій дозаповнення не призвів до повторного збереження.
@@ -196,43 +183,72 @@ function RecurringForm({ household, template, onClose }: { household: Household;
     },
   });
 
+  const form = useForm(
+    recurringFormSchema(today(), !editing),
+    (): RecurringFormValues => ({
+      kind: template?.kind ?? CategoryKind.Expense,
+      categoryId: template?.categoryId ?? "",
+      amount: template ? String(template.amount) : "",
+      currency: template?.currency ?? household.baseCurrency,
+      frequency: template?.frequency ?? RecurrenceFrequency.Monthly,
+      every: String(template?.interval ?? 1),
+      startsOn: template?.startsOn ?? today(),
+      endsOn: template?.endsOn ?? "",
+      counterparty: template?.counterparty ?? "",
+      note: template?.note ?? "",
+      paymentMethod: template?.paymentMethod ?? PaymentMethod.Card,
+    }),
+    (input) => save.mutate(input),
+  );
+  const { values, set, errors } = form;
+
   return (
     <FormModal
       title={editing ? "Зміна шаблону" : "Новий регулярний платіж"}
       onClose={onClose}
-      onSubmit={() => save.mutate()}
+      onSubmit={form.submit}
       error={save.error}
       pending={save.isPending}
     >
-      {editing ? null : <KindSwitch value={kind} onChange={(k) => { setKind(k); setCategoryId(""); }} />}
-      <Field label="Категорія">
-        {(id) => <CategorySelect id={id} categories={categories.data} kind={kind} value={categoryId} onChange={setCategoryId} placeholder="Оберіть категорію" required />}
+      {editing ? null : <KindSwitch value={values.kind} onChange={(k) => { set("kind", k); set("categoryId", ""); }} />}
+      <Field label="Категорія" error={errors.categoryId}>
+        {(id, aria) => (
+          <CategorySelect id={id} aria={aria} categories={categories.data} kind={values.kind} value={values.categoryId} onChange={(v) => set("categoryId", v)} placeholder="Оберіть категорію" required />
+        )}
       </Field>
       <div className="row">
-        <Field label="Сума">{(id) => <AmountInput id={id} value={amount} onChange={setAmount} />}</Field>
-        <Field label="Валюта">{(id) => <CurrencyInput id={id} value={currency} onChange={setCurrency} />}</Field>
+        <Field label="Сума" error={errors.amount}>{(id, aria) => <AmountInput id={id} aria={aria} value={values.amount} onChange={(v) => set("amount", v)} />}</Field>
+        <Field label="Валюта" error={errors.currency}>{(id, aria) => <CurrencyInput id={id} aria={aria} value={values.currency} onChange={(v) => set("currency", v)} />}</Field>
       </div>
       {editing ? (
         <Note>Розклад: {formatSchedule(template.frequency, template.interval)} з {formatDate(template.startsOn)}. Щоб змінити розклад, створіть новий шаблон.</Note>
       ) : (
         <>
           <div className="row">
-            <Field label="Кожні">{(id) => <input id={id} type="number" min={1} max={99} value={every} onChange={(e) => setEvery(e.target.value)} required className="narrow" />}</Field>
-            <Field label="Одиниця">{(id) => <EnumSelect id={id} value={frequency} values={frequencies} labels={frequencyUnitLabels} onChange={setFrequency} />}</Field>
+            <Field label="Кожні" error={errors.every}>
+              {(id, aria) => <input id={id} type="number" min={1} max={99} value={values.every} onChange={(e) => set("every", e.target.value)} required className="narrow" {...aria} />}
+            </Field>
+            <Field label="Одиниця">{(id) => <EnumSelect id={id} value={values.frequency} values={frequencies} labels={frequencyUnitLabels} onChange={(v) => set("frequency", v)} />}</Field>
           </div>
           <div className="row">
-            <Field label="Початок" hint="Не раніше ніж 12 місяців тому; операції за вже минулі дати буде внесено одразу після збереження.">{(id) => <input id={id} type="date" value={startsOn} onChange={(e) => setStartsOn(e.target.value)} required />}</Field>
-            <Field label="Завершення (необов’язково)">{(id) => <input id={id} type="date" value={endsOn} onChange={(e) => setEndsOn(e.target.value)} />}</Field>
+            <Field label="Початок" error={errors.startsOn} hint="Не раніше ніж 12 місяців тому; операції за вже минулі дати буде внесено одразу після збереження.">
+              {(id, aria) => <input id={id} type="date" value={values.startsOn} onChange={(e) => set("startsOn", e.target.value)} required {...aria} />}
+            </Field>
+            <Field label="Завершення (необов’язково)" error={errors.endsOn}>
+              {(id, aria) => <input id={id} type="date" value={values.endsOn} onChange={(e) => set("endsOn", e.target.value)} {...aria} />}
+            </Field>
           </div>
         </>
       )}
       <div className="row">
-        <Field label={kind === CategoryKind.Expense ? "Отримувач" : "Джерело"}>{(id) => <input id={id} value={counterparty} onChange={(e) => setCounterparty(e.target.value)} maxLength={128} />}</Field>
-        {kind === CategoryKind.Expense ? (
-          <Field label="Спосіб оплати">{(id) => <PaymentMethodSelect id={id} value={paymentMethod} onChange={setPaymentMethod} />}</Field>
+        <Field label={values.kind === CategoryKind.Expense ? "Отримувач" : "Джерело"} error={errors.counterparty}>
+          {(id, aria) => <input id={id} value={values.counterparty} onChange={(e) => set("counterparty", e.target.value)} maxLength={128} {...aria} />}
+        </Field>
+        {values.kind === CategoryKind.Expense ? (
+          <Field label="Спосіб оплати">{(id) => <PaymentMethodSelect id={id} value={values.paymentMethod} onChange={(v) => set("paymentMethod", v)} />}</Field>
         ) : null}
       </div>
-      <Field label="Нотатка">{(id) => <input id={id} value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} />}</Field>
+      <Field label="Нотатка" error={errors.note}>{(id, aria) => <input id={id} value={values.note} onChange={(e) => set("note", e.target.value)} maxLength={500} {...aria} />}</Field>
     </FormModal>
   );
 }

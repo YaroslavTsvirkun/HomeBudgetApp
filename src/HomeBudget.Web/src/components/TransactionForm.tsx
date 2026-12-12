@@ -1,13 +1,12 @@
-import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { transactionsApi, type TransactionInput } from "../api/endpoints";
 import { useCategories, useInvalidate } from "../api/queries";
 import { BudgetState, CategoryKind, PaymentMethod, type Household, type Transaction } from "../api/types";
 import { budgetStateLabels, formatMoney, formatPercent } from "../lib/format";
-import { normalizeCurrency, optionalText, parseAmount } from "../lib/input";
 import { today } from "../lib/period";
+import { transactionFormSchema, type TransactionFormValues } from "../lib/validation";
 import { CategorySelect, KindSwitch, PaymentMethodSelect } from "./domain";
-import { AmountInput, CurrencyInput, FormModal } from "./forms";
+import { AmountInput, CurrencyInput, FormModal, useForm } from "./forms";
 import { useToasts } from "./Toasts";
 import { Field } from "./ui";
 
@@ -25,40 +24,21 @@ export function TransactionForm({ household, transaction, initialKind = Category
   const categories = useCategories(household.id);
   const editing = transaction !== undefined;
 
-  const [kind, setKind] = useState<CategoryKind>(transaction?.kind ?? initialKind);
-  const [categoryId, setCategoryId] = useState(transaction?.categoryId ?? "");
-  const [amount, setAmount] = useState(transaction ? String(transaction.amount) : "");
-  const [currency, setCurrency] = useState(transaction?.currency ?? household.baseCurrency);
-  const [occurredOn, setOccurredOn] = useState(transaction?.occurredOn ?? today());
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(transaction?.paymentMethod ?? PaymentMethod.Card);
-  const [counterparty, setCounterparty] = useState(transaction?.counterparty ?? "");
-  const [note, setNote] = useState(transaction?.note ?? "");
-
   const save = useMutation({
-    mutationFn: async () => {
-      const input: TransactionInput = {
-        kind,
-        categoryId,
-        amount: parseAmount(amount),
-        currency: normalizeCurrency(currency),
-        occurredOn,
-        note: optionalText(note),
-        counterparty: optionalText(counterparty),
-        paymentMethod: kind === CategoryKind.Expense ? paymentMethod : null,
-      };
+    mutationFn: async (input: TransactionInput) => {
       if (editing) {
         await transactionsApi.update(household.id, transaction.id, input);
         return null;
       }
-      if (kind === CategoryKind.Income) {
+      if (input.kind === CategoryKind.Income) {
         await transactionsApi.recordIncome(household.id, input);
         return null;
       }
       return (await transactionsApi.recordExpense(household.id, input)).budgetAlert;
     },
-    onSuccess: async (alert) => {
+    onSuccess: async (alert, input) => {
       await invalidate.household(household.id);
-      toasts.show("success", editing ? "Транзакцію змінено" : kind === CategoryKind.Income ? "Дохід внесено" : "Витрату внесено");
+      toasts.show("success", editing ? "Транзакцію змінено" : input.kind === CategoryKind.Income ? "Дохід внесено" : "Витрату внесено");
       if (alert) {
         toasts.show(
           alert.state === BudgetState.Exceeded ? "error" : "warning",
@@ -70,37 +50,59 @@ export function TransactionForm({ household, transaction, initialKind = Category
     },
   });
 
+  const form = useForm(
+    transactionFormSchema(today()),
+    (): TransactionFormValues => ({
+      kind: transaction?.kind ?? initialKind,
+      categoryId: transaction?.categoryId ?? "",
+      amount: transaction ? String(transaction.amount) : "",
+      currency: transaction?.currency ?? household.baseCurrency,
+      occurredOn: transaction?.occurredOn ?? today(),
+      paymentMethod: transaction?.paymentMethod ?? PaymentMethod.Card,
+      counterparty: transaction?.counterparty ?? "",
+      note: transaction?.note ?? "",
+    }),
+    (input) => save.mutate(input),
+  );
+  const { values, set, errors } = form;
+
   return (
     <FormModal
       title={editing ? "Зміна транзакції" : "Нова транзакція"}
       onClose={onClose}
-      onSubmit={() => save.mutate()}
+      onSubmit={form.submit}
       error={save.error}
       pending={save.isPending}
       submitLabel={editing ? "Зберегти" : "Внести"}
     >
-      {editing ? null : <KindSwitch value={kind} onChange={(k) => { setKind(k); setCategoryId(""); }} />}
+      {editing ? null : <KindSwitch value={values.kind} onChange={(k) => { set("kind", k); set("categoryId", ""); }} />}
 
-      <Field label="Категорія">
-        {(id) => <CategorySelect id={id} categories={categories.data} kind={kind} value={categoryId} onChange={setCategoryId} placeholder="Оберіть категорію" required />}
+      <Field label="Категорія" error={errors.categoryId}>
+        {(id, aria) => (
+          <CategorySelect id={id} aria={aria} categories={categories.data} kind={values.kind} value={values.categoryId} onChange={(v) => set("categoryId", v)} placeholder="Оберіть категорію" required />
+        )}
       </Field>
 
       <div className="row">
-        <Field label="Сума">{(id) => <AmountInput id={id} value={amount} onChange={setAmount} />}</Field>
-        <Field label="Валюта">{(id) => <CurrencyInput id={id} value={currency} onChange={setCurrency} />}</Field>
-        <Field label="Дата">{(id) => <input id={id} type="date" value={occurredOn} onChange={(e) => setOccurredOn(e.target.value)} required />}</Field>
+        <Field label="Сума" error={errors.amount}>{(id, aria) => <AmountInput id={id} aria={aria} value={values.amount} onChange={(v) => set("amount", v)} />}</Field>
+        <Field label="Валюта" error={errors.currency}>{(id, aria) => <CurrencyInput id={id} aria={aria} value={values.currency} onChange={(v) => set("currency", v)} />}</Field>
+        <Field label="Дата" error={errors.occurredOn}>
+          {(id, aria) => <input id={id} type="date" value={values.occurredOn} onChange={(e) => set("occurredOn", e.target.value)} required {...aria} />}
+        </Field>
       </div>
 
       <div className="row">
-        <Field label={kind === CategoryKind.Expense ? "Отримувач" : "Джерело доходу"}>
-          {(id) => <input id={id} value={counterparty} onChange={(e) => setCounterparty(e.target.value)} maxLength={128} />}
+        <Field label={values.kind === CategoryKind.Expense ? "Отримувач" : "Джерело доходу"} error={errors.counterparty}>
+          {(id, aria) => <input id={id} value={values.counterparty} onChange={(e) => set("counterparty", e.target.value)} maxLength={128} {...aria} />}
         </Field>
-        {kind === CategoryKind.Expense ? (
-          <Field label="Спосіб оплати">{(id) => <PaymentMethodSelect id={id} value={paymentMethod} onChange={setPaymentMethod} />}</Field>
+        {values.kind === CategoryKind.Expense ? (
+          <Field label="Спосіб оплати">{(id) => <PaymentMethodSelect id={id} value={values.paymentMethod} onChange={(v) => set("paymentMethod", v)} />}</Field>
         ) : null}
       </div>
 
-      <Field label="Нотатка">{(id) => <textarea id={id} value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} rows={2} />}</Field>
+      <Field label="Нотатка" error={errors.note}>
+        {(id, aria) => <textarea id={id} value={values.note} onChange={(e) => set("note", e.target.value)} maxLength={500} rows={2} {...aria} />}
+      </Field>
     </FormModal>
   );
 }

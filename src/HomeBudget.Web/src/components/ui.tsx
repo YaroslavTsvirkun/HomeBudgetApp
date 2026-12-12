@@ -57,13 +57,30 @@ export function BudgetBar({ budget }: { budget: BudgetItem }) {
   );
 }
 
-export function Field({ label, hint, children }: { label: string; hint?: string; children: (id: string) => ReactNode }) {
+/** Атрибути, якими поле введення пов'язується з підказкою та помилкою свого Field. */
+export interface FieldAria {
+  "aria-invalid"?: boolean;
+  "aria-describedby"?: string;
+}
+
+/** Підпис, поле, підказка й помилка перевірки; children отримує id поля та атрибути для нього. */
+export function Field({ label, hint, error, children }: {
+  label: string;
+  hint?: string;
+  error?: string;
+  children: (id: string, aria: FieldAria) => ReactNode;
+}) {
   const id = useId();
+  const hintId = hint ? `${id}-hint` : undefined;
+  const errorId = error ? `${id}-error` : undefined;
+  const describedBy = [errorId, hintId].filter((part) => part !== undefined).join(" ");
+  const aria: FieldAria = { "aria-invalid": error ? true : undefined, "aria-describedby": describedBy || undefined };
   return (
     <div className="field">
       <label htmlFor={id}>{label}</label>
-      {children(id)}
-      {hint ? <small className="muted">{hint}</small> : null}
+      {children(id, aria)}
+      {error ? <small className="field-error" id={errorId}>{error}</small> : null}
+      {hint ? <small className="muted" id={hintId}>{hint}</small> : null}
     </div>
   );
 }

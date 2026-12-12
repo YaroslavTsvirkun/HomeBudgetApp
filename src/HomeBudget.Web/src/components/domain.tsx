@@ -4,7 +4,7 @@ import { kindLabels, kindPluralLabels, paymentLabels } from "../lib/format";
 import { presetKeys, presetLabels, resolvePeriod, type Period, type PeriodChoice, type PresetKey } from "../lib/period";
 import { sortAsTree } from "../session/household";
 import { EnumSelect } from "./forms";
-import { Field, Money, Segmented } from "./ui";
+import { Field, Money, Segmented, type FieldAria } from "./ui";
 
 /** Порядок, у якому типи операцій пропонуються всюди: витрати вносять значно частіше. */
 export const categoryKinds = [CategoryKind.Expense, CategoryKind.Income] as const;
@@ -23,8 +23,9 @@ export function KindMoney({ kind, amount, currency }: { kind: CategoryKind; amou
 }
 
 /** Категорії деревом із відступами, за потреби лише одного типу; архівні — тільки на запит. */
-export function CategorySelect({ id, categories, value, onChange, placeholder, kind, includeArchived = false, required = false }: {
+export function CategorySelect({ id, categories, value, onChange, placeholder, kind, includeArchived = false, required = false, aria }: {
   id: string;
+  aria?: FieldAria;
   categories: Category[] | undefined;
   value: string;
   onChange: (categoryId: string) => void;
@@ -39,7 +40,7 @@ export function CategorySelect({ id, categories, value, onChange, placeholder, k
     [categories, kind, includeArchived],
   );
   return (
-    <select id={id} value={value} onChange={(e) => onChange(e.target.value)} required={required}>
+    <select id={id} value={value} onChange={(e) => onChange(e.target.value)} required={required} {...aria}>
       <option value="" disabled={required}>{placeholder}</option>
       {options.map(({ category, depth }) => (
         <option key={category.id} value={category.id}>
@@ -51,8 +52,8 @@ export function CategorySelect({ id, categories, value, onChange, placeholder, k
   );
 }
 
-export function PaymentMethodSelect({ id, value, onChange }: { id: string; value: PaymentMethod; onChange: (method: PaymentMethod) => void }) {
-  return <EnumSelect id={id} value={value} values={paymentMethods} labels={paymentLabels} onChange={onChange} />;
+export function PaymentMethodSelect({ id, value, onChange, aria }: { id: string; value: PaymentMethod; onChange: (method: PaymentMethod) => void; aria?: FieldAria }) {
+  return <EnumSelect id={id} value={value} values={paymentMethods} labels={paymentLabels} onChange={onChange} aria={aria} />;
 }
 
 /**
