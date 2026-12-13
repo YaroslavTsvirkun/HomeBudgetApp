@@ -4,6 +4,7 @@ import { BrowserRouter } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ApiError } from "./api/client";
 import { App } from "./App";
+import { createOidcClient } from "./auth/authClient";
 import { ToastProvider } from "./components/Toasts";
 import { SessionProvider } from "./session/SessionContext";
 import "./styles.css";
@@ -19,6 +20,8 @@ const queryClient = new QueryClient({
   },
 });
 
+const authClient = createOidcClient(import.meta.env.VITE_OIDC_AUTHORITY, import.meta.env.VITE_OIDC_CLIENT_ID);
+
 const root = document.getElementById("root");
 if (!root) {
   throw new Error("Root element is missing.");
@@ -29,7 +32,7 @@ createRoot(root).render(
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
         <ToastProvider>
-          <SessionProvider>
+          <SessionProvider client={authClient}>
             <App />
           </SessionProvider>
         </ToastProvider>

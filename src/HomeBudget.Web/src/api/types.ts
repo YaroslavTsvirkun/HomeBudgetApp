@@ -138,6 +138,23 @@ export const transactionSchema = z.object({
 });
 export type Transaction = z.infer<typeof transactionSchema>;
 
+/** Доходи й витрати за всім фільтром в одній валюті — рахує API, а не клієнт за завантаженими сторінками. */
+export const transactionTotalSchema = z.object({
+  currency: z.string(),
+  incomes: z.number(),
+  expenses: z.number(),
+  count: z.number(),
+});
+export type TransactionTotal = z.infer<typeof transactionTotalSchema>;
+
+export const transactionPageSchema = z.object({
+  items: z.array(transactionSchema),
+  /** Курсор наступної сторінки; null — це остання. */
+  nextCursor: z.string().nullable(),
+  totals: z.array(transactionTotalSchema),
+});
+export type TransactionPage = z.infer<typeof transactionPageSchema>;
+
 export const budgetAlertSchema = z.object({
   budgetId: z.string(),
   categoryId: z.string(),

@@ -16,9 +16,9 @@ concurrency:
 
 jobs:
   dotnet:
-    name: .NET build and analyzers
+    name: .NET build, tests and coverage
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     env:
       DOTNET_NOLOGO: 'true'
       DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
@@ -36,8 +36,23 @@ jobs:
       - name: Build solution with repository analyzer settings
         run: dotnet build HomeBudget.slnx --configuration Release
 
-      - name: Run unit tests (Domain, Application)
-        run: dotnet test --solution HomeBudget.slnx --configuration Release --no-build
+      # Інтеграційні тести Infrastructure й API піднімають PostgreSQL через Testcontainers (Docker є на раннері).
+      # Платформа тестування сама об'єднує звіти всіх проєктів у TestResults/merged.
+      - name: Run tests with code coverage
+        run: >-
+          dotnet test --solution HomeBudget.slnx --configuration Release --no-build --
+          --coverage --coverage-output-format cobertura --coverage-settings "$GITHUB_WORKSPACE/tests/coverage.settings.xml"
+
+      - name: Check coverage thresholds (Domain, Application)
+        run: dotnet run scripts/check-coverage.cs -- TestResults HomeBudget.Domain=80 HomeBudget.Application=70
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: coverage-cobertura
+          path: TestResults/merged/*.cobertura.xml
+          if-no-files-found: ignore
 
   web:
     name: Web client build and tests

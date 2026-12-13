@@ -1,10 +1,11 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
-import { BudgetState } from "../api/types";
+import { BudgetState, CategoryKind } from "../api/types";
 import { today } from "../lib/period";
 import { renderApp } from "../test/render";
-import { db, groceries, household, server } from "../test/server";
+import { db, groceries, household, salary, server, transaction } from "../test/server";
+import { pageSize } from "./TransactionsPage";
 
 const page = `/h/${household.id}/transactions`;
 
@@ -23,6 +24,26 @@ describe("TransactionsPage", () => {
     expect(row).not.toBeNull();
     expect(within(row as HTMLElement).getByText("Продукти")).toBeInTheDocument();
     expect(within(row as HTMLElement).getByText(/250,50/)).toBeInTheDocument();
+  });
+
+  it("loads the next page on demand and shows totals of the whole filter", async () => {
+    db.transactions = [
+      ...Array.from({ length: pageSize + 5 }, (_, i) =>
+        transaction({ amount: 10, counterparty: `Магазин ${i + 1}`, createdAtUtc: `2026-12-01T10:${String(59 - i).padStart(2, "0")}:00Z` })),
+      transaction({ kind: CategoryKind.Income, categoryId: salary.id, categoryName: salary.name, amount: 5000, occurredOn: "2026-11-30" }),
+    ];
+    const app = renderApp(page);
+
+    expect(await screen.findByText(`Показано ${pageSize} з ${pageSize + 6}`)).toBeInTheDocument();
+    // Підсумки рахує API за всім фільтром, а не за першою сторінкою.
+    expect(screen.getByText(/доходи/).parentElement).toHaveTextContent(/доходи 5\s000,00.*витрати 550,00/);
+    expect(screen.queryByText("Магазин 51")).not.toBeInTheDocument();
+
+    await app.user.click(screen.getByRole("button", { name: "Показати ще" }));
+
+    expect(await screen.findByText("Магазин 51")).toBeInTheDocument();
+    expect(screen.getByText(`Показано ${pageSize + 6} з ${pageSize + 6}`)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Показати ще" })).not.toBeInTheDocument();
   });
 
   it("marks invalid fields and sends nothing until they are fixed", async () => {

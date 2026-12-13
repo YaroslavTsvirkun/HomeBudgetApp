@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { transactionsApi } from "../api/endpoints";
-import { useCategories, useInvalidate, useTransactions } from "../api/queries";
+import { useCategories, useInvalidate, useTransactionPages } from "../api/queries";
 import { CategoryKind, type Transaction } from "../api/types";
 import { CategorySelect, KindMoney, PeriodFilter, categoryKinds } from "../components/domain";
 import { EnumSelect } from "../components/forms";
@@ -11,7 +11,6 @@ import { ActionButton, Badge, Card, ConfirmButton, DataTable, Field, Note, PageH
 import { formatDate, formatMoney, kindPluralLabels, paymentLabels } from "../lib/format";
 import { resolvePeriod } from "../lib/period";
 import { flagParam, periodChoiceParams, readEnum, readFlag, readId, readPeriodChoice, useFilterParams } from "../lib/searchParams";
-import { totalsByCurrency } from "../lib/totals";
 import { useHousehold } from "../session/household";
 
 type KindFilter = "all" | CategoryKind;
@@ -19,8 +18,8 @@ type KindFilter = "all" | CategoryKind;
 const kindFilters: readonly KindFilter[] = ["all", ...categoryKinds];
 const kindFilterLabels: Record<KindFilter, string> = { all: "Усі", ...kindPluralLabels };
 
-/** Найбільша кількість транзакцій, яку API повертає за один запит. */
-const pageSize = 200;
+/** Транзакцій на сторінку; наступні підвантажує кнопка «Показати ще». */
+export const pageSize = 50;
 
 export function TransactionsPage() {
   const { household, canWrite } = useHousehold();
@@ -37,7 +36,12 @@ export function TransactionsPage() {
   const [editing, setEditing] = useState<Transaction | "new" | null>(null);
 
   const filter = { from: period.from, to: period.to, kind: kind === "all" ? undefined : kind, categoryId: categoryId || undefined, deleted, take: pageSize };
-  const transactions = useTransactions(household.id, filter);
+  const pages = useTransactionPages(household.id, filter);
+  const items = useMemo(() => pages.data?.pages.flatMap((p) => p.items), [pages.data]);
+  // Підсумки однакові на кожній сторінці й рахуються за всім фільтром, тож беремо їх із першої.
+  const totals = pages.data?.pages[0]?.totals ?? [];
+  const totalCount = totals.reduce((sum, t) => sum + t.count, 0);
+  const transactions = { isPending: pages.isPending, error: pages.error, data: items };
 
   const remove = useMutation({
     mutationFn: (id: string) => transactionsApi.remove(household.id, id),
@@ -49,17 +53,6 @@ export function TransactionsPage() {
     onSuccess: async () => { await invalidate.household(household.id); toasts.show("success", "Транзакцію відновлено"); },
     onError: toasts.failed("Не вдалося відновити"),
   });
-
-  const totals = useMemo(
-    () => totalsByCurrency(transactions.data ?? [], () => ({ incomes: 0, expenses: 0 }), (sum, t) => {
-      if (t.kind === CategoryKind.Income) {
-        sum.incomes += t.amount;
-      } else {
-        sum.expenses += t.amount;
-      }
-    }),
-    [transactions.data],
-  );
 
   return (
     <>
@@ -98,7 +91,7 @@ export function TransactionsPage() {
 
       {totals.length > 0 ? (
         <div className="totals-line">
-          {totals.map(({ currency, totals: { incomes, expenses } }) => (
+          {totals.map(({ currency, incomes, expenses }) => (
             <span key={currency}>
               {currency}: доходи <strong className="positive">{formatMoney(incomes, currency)}</strong>, витрати <strong className="negative">{formatMoney(expenses, currency)}</strong>
             </span>
@@ -153,8 +146,15 @@ export function TransactionsPage() {
             ))}
           </DataTable>
         ) : null}
-        {transactions.data?.length === pageSize ? (
-          <Note>Показано останні {pageSize} операцій — звузьте період або оберіть категорію, щоб побачити решту.</Note>
+        {items && items.length > 0 ? (
+          <div className="load-more">
+            <Note>Показано {items.length} з {totalCount}</Note>
+            {pages.hasNextPage ? (
+              <button className="btn" onClick={() => void pages.fetchNextPage()} disabled={pages.isFetchingNextPage}>
+                {pages.isFetchingNextPage ? "Завантаження…" : "Показати ще"}
+              </button>
+            ) : null}
+          </div>
         ) : null}
       </Card>
 

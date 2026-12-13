@@ -23,6 +23,9 @@ internal sealed class UserRepository(HomeBudgetDbContext db, IBlindIndexer index
         return db.Users.FirstOrDefaultAsync(u => EF.Property<byte[]>(u, UserConfiguration.EmailIndex) == index, cancellationToken);
     }
 
+    public Task<User?> FindByExternalSubjectAsync(string externalSubject, CancellationToken cancellationToken = default) =>
+        db.Users.FirstOrDefaultAsync(u => u.ExternalSubject == externalSubject, cancellationToken);
+
     public Task<bool> ExistsWithEmailAsync(EmailAddress email, CancellationToken cancellationToken = default)
     {
         var index = ComputeIndex(email);

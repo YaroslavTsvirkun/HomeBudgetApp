@@ -21,11 +21,25 @@ public readonly record struct CategoryId(Guid Value) : IStronglyTypedId<Category
     public override string ToString() => Value.ToString();
 }
 
-public readonly record struct TransactionId(Guid Value) : IStronglyTypedId<TransactionId>
+/// <summary>
+/// Ідентифікатор транзакції. Порівнюваний, бо слугує останнім ключем курсора в посторінковому списку:
+/// у запиті до бази порівняння виконує PostgreSQL над стовпцем uuid.
+/// </summary>
+public readonly record struct TransactionId(Guid Value) : IStronglyTypedId<TransactionId>, IComparable<TransactionId>
 {
     public static TransactionId From(Guid value) => new(value);
     public static TransactionId New() => new(Guid.CreateVersion7());
     public override string ToString() => Value.ToString();
+
+    public int CompareTo(TransactionId other) => Value.CompareTo(other.Value);
+
+    public static bool operator <(TransactionId left, TransactionId right) => left.CompareTo(right) < 0;
+
+    public static bool operator >(TransactionId left, TransactionId right) => left.CompareTo(right) > 0;
+
+    public static bool operator <=(TransactionId left, TransactionId right) => left.CompareTo(right) <= 0;
+
+    public static bool operator >=(TransactionId left, TransactionId right) => left.CompareTo(right) >= 0;
 }
 
 public readonly record struct AuditEntryId(Guid Value) : IStronglyTypedId<AuditEntryId>

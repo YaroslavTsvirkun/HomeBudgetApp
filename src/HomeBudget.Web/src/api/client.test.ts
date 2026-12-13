@@ -1,15 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { ApiError, buildUrl, contractViolationCode, http, noContent, setUserIdProvider } from "./client";
+import { ApiError, buildUrl, contractViolationCode, http, noContent, setTokenSource } from "./client";
 import { householdSchema } from "./types";
-import { forget, loadSession, signIn, signOut } from "../session/session";
 
 const json = (status: number, body: unknown) =>
   new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
 afterEach(() => {
   vi.unstubAllGlobals();
-  setUserIdProvider(() => null);
+  setTokenSource(null);
 });
 
 describe("buildUrl", () => {
@@ -20,14 +19,35 @@ describe("buildUrl", () => {
 });
 
 describe("http", () => {
-  it("sends the signed-in user in X-User-Id", async () => {
+  it("sends the access token as a bearer token", async () => {
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(json(200, []));
     vi.stubGlobal("fetch", fetchMock);
-    setUserIdProvider(() => "user-1");
+    setTokenSource({ accessToken: () => "token-1", renew: () => Promise.resolve(false) });
 
     await http.get("/households", z.array(householdSchema));
 
-    expect(new Headers(fetchMock.mock.calls[0]?.[1]?.headers).get("X-User-Id")).toBe("user-1");
+    expect(new Headers(fetchMock.mock.calls[0]?.[1]?.headers).get("Authorization")).toBe("Bearer token-1");
+  });
+
+  it("renews the token after 401 and repeats the request with the new one", async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValueOnce(json(401, undefined)).mockResolvedValueOnce(json(200, []));
+    vi.stubGlobal("fetch", fetchMock);
+    let token = "old";
+    setTokenSource({ accessToken: () => token, renew: () => { token = "new"; return Promise.resolve(true); } });
+
+    await expect(http.get("/households", z.array(householdSchema))).resolves.toEqual([]);
+
+    expect(fetchMock.mock.calls.map((call) => new Headers(call[1]?.headers).get("Authorization"))).toEqual(["Bearer old", "Bearer new"]);
+  });
+
+  it("reports 401 when the session cannot be renewed", async () => {
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(json(401, undefined)));
+    setTokenSource({ accessToken: () => "old", renew: () => Promise.resolve(false) });
+
+    const error = await http.get("/households", z.array(householdSchema)).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(ApiError);
+    expect((error as ApiError).message).toBe("Потрібно увійти в систему.");
   });
 
   it("turns validation problem details into a translated ApiError", async () => {
@@ -76,34 +96,3 @@ describe("http", () => {
     await expect(http.get("/households", z.array(householdSchema))).resolves.toEqual([household]);
   });
 });
-
-describe("session", () => {
-  const anna = { id: "a", displayName: "Анна", email: "anna@example.com" };
-  const petro = { id: "p", displayName: "Петро", email: "petro@example.com" };
-
-  it("keeps the most recent account first and current", () => {
-    const session = signIn(signIn({ currentId: null, accounts: [] }, anna), petro);
-    expect(session.currentId).toBe("p");
-    expect(session.accounts.map((a) => a.id)).toEqual(["p", "a"]);
-    expect(signIn(session, anna).accounts.map((a) => a.id)).toEqual(["a", "p"]);
-  });
-
-  it("signs out without forgetting and forgets the current account", () => {
-    const session = signIn({ currentId: null, accounts: [] }, anna);
-    expect(signOut(session)).toEqual({ currentId: null, accounts: [anna] });
-    expect(forget(session, "a")).toEqual({ currentId: null, accounts: [] });
-  });
-
-  it("ignores corrupted storage", () => {
-    expect(loadSession(storageWith("{not json"))).toEqual({ currentId: null, accounts: [] });
-  });
-
-  it("drops damaged accounts and a current id that points nowhere", () => {
-    const raw = JSON.stringify({ currentId: "x", accounts: [anna, { id: 1, displayName: "Зламаний" }, "rubbish"] });
-    expect(loadSession(storageWith(raw))).toEqual({ currentId: null, accounts: [anna] });
-  });
-});
-
-function storageWith(value: string): Storage {
-  return { length: 1, clear: () => undefined, getItem: () => value, key: () => null, removeItem: () => undefined, setItem: () => undefined };
-}

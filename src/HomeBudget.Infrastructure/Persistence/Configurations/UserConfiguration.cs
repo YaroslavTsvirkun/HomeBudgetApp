@@ -25,6 +25,10 @@ internal sealed class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property<byte[]>(EmailIndex).IsRequired().HasMaxLength(32);
         builder.HasIndex(EmailIndex).IsUnique();
 
+        // Ідентифікатор провайдера входу не є персональними даними, тож не шифрується й придатний для пошуку.
+        builder.Property(u => u.ExternalSubject).HasMaxLength(User.ExternalSubjectMaxLength);
+        builder.HasIndex(u => u.ExternalSubject).IsUnique().HasFilter("external_subject IS NOT NULL");
+
         builder.Property(u => u.IsActive).IsRequired();
         builder.ConfigureAuditing<User, UserId>();
     }

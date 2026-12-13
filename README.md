@@ -6,10 +6,11 @@
 | Шар | Технології |
 |---|---|
 | Мова / платформа | C# / .NET 11 |
-| Оркестрація | Aspire 17 (`AppHost` → PostgreSQL + pgAdmin → `migrations` → `api`) |
+| Оркестрація | Aspire 17 (`AppHost` → PostgreSQL + pgAdmin, Keycloak → `migrations` → `api` → `web`) |
+| Автентифікація | OpenID Connect (Keycloak): клієнт — Authorization Code + PKCE (oidc-client-ts), API — JWT Bearer |
 | БД | PostgreSQL, EF Core 11 + Npgsql, snake_case |
 | Архітектура | Clean Architecture (Domain ← Application ← Infrastructure, Api) + CQRS із конвеєром декораторів (без MediatR) |
-| Тести | xUnit v3 на Microsoft.Testing.Platform (Domain, Application) |
+| Тести | xUnit v3 на Microsoft.Testing.Platform: Domain, Application, Infrastructure і API (Testcontainers, WebApplicationFactory); покриття в CI |
 | Захист даних | ML-KEM-768, ML-DSA-65, SLH-DSA-SHA2-128s (BouncyCastle.Cryptography 2.7) + AES-256-GCM |
 | Frontend | React 19 + TypeScript, Vite 8, TanStack Query 5, React Router 8, Recharts 3; Vitest |
 
@@ -17,7 +18,7 @@
 
 ```
 src/
-  HomeBudget.AppHost/          Aspire: postgres → migrations → api → web
+  HomeBudget.AppHost/          Aspire: postgres, keycloak → migrations → api → web; Realms/ — реалм Keycloak
   HomeBudget.ServiceDefaults/  OpenTelemetry, health checks, resilience
   HomeBudget.Domain/           Сутності, value objects, інваріанти, інтерфейси репозиторіїв (без залежностей)
   HomeBudget.Application/      Шар бізнес-логіки
@@ -35,14 +36,19 @@ src/
     Common/                    Endpoints, відображення Result → ProblemDetails, автентифікація, планувальник
     Features/                  Тонкі HTTP-ендпоінти: по одному класу на область
   HomeBudget.Web/              Клієнт React / Vite
-    src/api/                   Типи контрактів, HTTP-клієнт (X-User-Id, ProblemDetails → ApiError), ендпоінти
-    src/session/               Сесія (запам'ятовані облікові записи), поточне домогосподарство і роль
+    src/api/                   Типи контрактів, HTTP-клієнт (Bearer-токен, ProblemDetails → ApiError), ендпоінти
+    src/auth/                  Клієнт OpenID Connect (oidc-client-ts) за інтерфейсом AuthClient
+    src/session/               Сесія: токен, профіль із /users/me, поточне домогосподарство і роль
     src/components/            Каркас із навігацією, UI-примітиви, форма транзакції, графіки, сповіщення
     src/pages/                 Огляд, транзакції, бюджети, регулярні платежі, звіти, категорії, учасники, аудит
     src/lib/                   Форматування (uk-UA), періоди, українські тексти помилок
 tests/
-  HomeBudget.Domain.Tests/       Інваріанти сутностей, бюджети, розклади регулярних платежів
-  HomeBudget.Application.Tests/  Конвеєр, сценарії використання на in-memory фейках, розрахунки звітів
+  HomeBudget.Domain.Tests/          Інваріанти сутностей, грошей і валют, бюджети, розклади регулярних платежів
+  HomeBudget.Application.Tests/     Конвеєр, сценарії використання на in-memory фейках, вхід через провайдера, курсор
+  HomeBudget.Infrastructure.Tests/  PostgreSQL у контейнері: міграції, шифрування, курсор, звіти, soft delete, аудит
+  HomeBudget.Api.Tests/             WebApplicationFactory: JWT, коди відповідей, problem details, Location, OpenAPI
+  coverage.settings.xml             Що враховується в покритті коду
+scripts/check-coverage.cs           Нижні межі покриття для CI (file-based app)
 ```
 
 ## Модель сутностей
@@ -143,37 +149,49 @@ dotnet run --project src/HomeBudget.AppHost
 cd src/HomeBudget.Web; npm install; npm run dev
 ```
 
-Автентифікація поки що лише для розробки: заголовок `X-User-Id: <guid користувача>`
-(`POST /api/users` — анонімний). Поза Development API навмисно не стартує, доки не підключено OIDC/JWT.
+### Автентифікація
+
+Вхід і реєстрація відбуваються в Keycloak (контейнер Aspire, `https://localhost:8080` із сертифікатом розробника .NET, реалм `homebudget`
+з `src/HomeBudget.AppHost/Realms/homebudget-realm.json`; облікові записи демо-користувачів — там само).
+
+* Клієнт (`homebudget-web`, публічний) отримує токени за Authorization Code + PKCE, оновлює токен доступу
+  refresh-токеном до закінчення строку дії й повторює запит після 401; вихід завершує сесію і в Keycloak.
+* API приймає лише токени доступу з issuer реалму, audience `homebudget-api` і чинним підписом. Адресу реалму
+  дає Aspire (`services:keycloak`) або `Authentication:Oidc:Authority`; без неї API не стартує.
+* Під час першого запиту користувача `LocalUserClaimsTransformation` знаходить локальний запис за `sub`
+  або створює його (`SignInExternalUser`); користувача, що існував до Keycloak, прив'язує лише за підтвердженим e-mail.
+* Порти Keycloak (8080) і клієнта (5173) фіксовані: від них залежать issuer і адреси повернення.
 
 ### API (коротко)
 
 | Метод | Шлях | Що робить |
 |---|---|---|
-| POST | `/api/users` | Реєстрація |
-| GET | `/api/users/me` | Поточний користувач |
+| GET | `/api/users/me` | Поточний користувач (перший запит створює його з токена) |
 | POST/GET | `/api/households` | Створити / мої домогосподарства |
-| PUT | `/api/households/{id}` | Перейменувати (Owner) |
+| GET/PUT | `/api/households/{id}` | Одне домогосподарство / перейменувати (Owner) |
 | POST | `/api/households/{id}/leave` | Вийти з домогосподарства |
 | GET/POST | `/api/households/{id}/members` | Учасники / додати за e-mail (Owner) |
 | PUT/DELETE | `/api/households/{id}/members/{userId}` | Змінити роль / видалити учасника (Owner) |
 | POST/GET | `/api/households/{id}/categories` | Створити (Owner) / список (`kind`, `includeArchived`) |
-| PUT/DELETE | `/api/households/{id}/categories/{cid}` | Змінити / архівувати разом із підкатегоріями (Owner) |
+| GET/PUT/DELETE | `/api/households/{id}/categories/{cid}` | Одна категорія / змінити / архівувати разом із підкатегоріями (Owner) |
 | POST | `/api/households/{id}/categories/{cid}/restore` | Відновити з архіву (Owner) |
 | POST | `/api/households/{id}/incomes`, `/expenses` | Внести дохід / витрату (Member+); витрата повертає `budgetAlert` |
-| PUT/DELETE | `/api/households/{id}/transactions/{tid}` | Змінити / soft delete (Member+) |
+| GET/PUT/DELETE | `/api/households/{id}/transactions/{tid}` | Одна транзакція / змінити / soft delete (Member+) |
 | POST | `/api/households/{id}/transactions/{tid}/restore` | Відновити видалену (Member+) |
-| GET | `/api/households/{id}/transactions` | Список (`from`, `to`, `kind`, `categoryId`, `deleted`, `take`) |
+| GET | `/api/households/{id}/transactions` | Сторінка (`from`, `to`, `kind`, `categoryId`, `deleted`, `take`, `cursor`) → `items`, `nextCursor`, `totals` за всім фільтром |
 | GET/POST | `/api/households/{id}/budgets` | Стан бюджетів за місяць (`year`, `month`) / створити (Owner) |
-| PUT/DELETE | `/api/households/{id}/budgets/{bid}` | Змінити ліміт і поріг / видалити (Owner) |
+| GET/PUT/DELETE | `/api/households/{id}/budgets/{bid}` | Один ліміт / змінити ліміт і поріг / видалити (Owner) |
 | GET/POST | `/api/households/{id}/recurring-transactions` | Шаблони з місячним навантаженням / створити (Member+) |
-| PUT/DELETE | `/api/households/{id}/recurring-transactions/{rid}` | Змінити / видалити (автор або Owner) |
+| GET/PUT/DELETE | `/api/households/{id}/recurring-transactions/{rid}` | Один шаблон / змінити / видалити (автор або Owner) |
 | POST | `/api/households/{id}/recurring-transactions/{rid}/pause`, `/resume` | Пауза / відновлення |
 | POST | `/api/households/{id}/recurring-transactions/process` | Згенерувати належні транзакції зараз |
 | GET | `/api/households/{id}/reports/summary?from&to` | Доходи, витрати й баланс за валютами та категоріями |
 | GET | `/api/households/{id}/reports/trend?from&to` | Динаміка по місяцях (типово 12, максимум 36) |
 | GET | `/api/households/{id}/reports/categories?from&to&kind` | Структура за категоріями з порівнянням з попереднім періодом |
 | GET | `/api/households/{id}/audit` | Журнал змін із перевіркою підписів |
+
+`201 Created` повертає `Location` на GET створеного ресурсу (іменовані маршрути, `CreatedAtRoute`).
+Опис для OpenAPI (`/openapi/v1.json` у Development) має підсумки, типи відповідей і коди problem details.
 
 ## Тести
 
@@ -187,6 +205,15 @@ cd src/HomeBudget.Web; npm test
 
 `global.json` вмикає Microsoft.Testing.Platform для `dotnet test`. Тести Application використовують
 in-memory фейки репозиторіїв і справжній `HouseholdAccess`, тому перевіряють і правила доступу.
+Тести Infrastructure і API запускають PostgreSQL через Testcontainers, тож потрібен Docker; токени в тестах API
+підписує тестовий ключ, а перевірка JWT лишається справжньою.
+
+Покриття коду (як у CI, з нижніми межами для Domain 80 % і Application 70 %):
+
+```powershell
+dotnet test --solution HomeBudget.slnx -- --coverage --coverage-output-format cobertura --coverage-settings tests/coverage.settings.xml
+dotnet run scripts/check-coverage.cs -- TestResults HomeBudget.Domain=80 HomeBudget.Application=70
+```
 
 ## Міграції
 
@@ -196,6 +223,9 @@ dotnet ef migrations add <Name> --project src/HomeBudget.Infrastructure --startu
 dotnet ef migrations script --project src/HomeBudget.Infrastructure --startup-project src/HomeBudget.Infrastructure
 ```
 
+`AddUserExternalSubject` додає `users.external_subject` (ідентифікатор облікового запису в Keycloak)
+з частковим унікальним індексом.
+
 `AddBudgetsAndRecurringTransactions` додає таблиці `budgets` і `recurring_transactions` та зв'язок
 згенерованих транзакцій із шаблоном.
 
@@ -204,6 +234,5 @@ dotnet ef migrations script --project src/HomeBudget.Infrastructure --startup-pr
 
 ## Що далі
 
-* Продакшн-автентифікація (OIDC/JWT) замість `X-User-Id`.
 * Ротація DEK (модель уже підтримує кілька ключів: `keyId` у кожному шифротексті).
-* Інтеграційні тести з Testcontainers для запитів читання (EF Core + PostgreSQL).
+* Наскрізні тести клієнта на Playwright проти Aspire з Keycloak.

@@ -88,7 +88,7 @@ jobs:
           pass() { printf -- '- **PASS**: %s.\n' "$1" >> "$report"; }
           fail() { printf -- '- **FAIL**: %s.\n' "$1" >> "$report"; failed=1; }
 
-          # 1. Поза Development API не повинен запускатися без справжньої автентифікації.
+          # 1. API не запускається, якщо не вказано провайдера OpenID Connect, токени якого він приймає.
           prod_status=0
           (
             cd "$(dirname "$api_dll")"
@@ -97,18 +97,20 @@ jobs:
             exec timeout 40 dotnet "$api_dll"
           ) > "$RUNNER_TEMP/http-baseline-production.log" 2>&1 || prod_status=$?
           if [[ "$prod_status" -ne 0 && "$prod_status" -ne 124 ]] \
-             && grep -q 'No production authentication is configured' "$RUNNER_TEMP/http-baseline-production.log"; then
-            pass 'У Production API відмовляється стартувати без схеми автентифікації'
+             && grep -q 'Configure Authentication:Oidc:Authority' "$RUNNER_TEMP/http-baseline-production.log"; then
+            pass 'API відмовляється стартувати без адреси провайдера OpenID Connect'
           else
             fail "У Production API не зупинився з очікуваною помилкою (код $prod_status)"
           fi
 
           # 2. Development-екземпляр лише на loopback з одноразовими PQC-ключами.
-          # Ключі генеруються в bin/.../.keys і живуть лише до кінця job.
+          # Ключі генеруються в bin/.../.keys і живуть лише до кінця job. Провайдер навмисно недосяжний:
+          # жоден токен не може пройти перевірку, тож усі запити мають отримати 401.
           (
             cd "$(dirname "$api_dll")"
             export ASPNETCORE_ENVIRONMENT=Development DOTNET_ENVIRONMENT=Development
             export ASPNETCORE_URLS=http://127.0.0.1:5080
+            export Authentication__Oidc__Authority=http://127.0.0.1:9/realms/homebudget
             exec dotnet "$api_dll"
           ) > "$RUNNER_TEMP/http-baseline-api.log" 2>&1 &
           api_pid=$!
@@ -140,29 +142,19 @@ jobs:
           }
           check_status 'Профіль недоступний без автентифікації' 401 "$base/api/users/me"
           check_status 'Домогосподарства недоступні без автентифікації' 401 "$base/api/households"
-          check_status 'Некоректний X-User-Id відхиляється' 401 -H 'X-User-Id: not-a-guid' "$base/api/households"
-          check_status 'Чуже домогосподарство не розкривається' 404 \
-            -H "X-User-Id: $(cat /proc/sys/kernel/random/uuid)" \
-            "$base/api/households/$(cat /proc/sys/kernel/random/uuid)/transactions"
+          check_status 'Старий заголовок X-User-Id більше не діє' 401 \
+            -H "X-User-Id: $(cat /proc/sys/kernel/random/uuid)" "$base/api/households"
+          check_status 'Підроблений токен відхиляється' 401 -H 'Authorization: Bearer abc.def.ghi' "$base/api/households"
+          check_status 'Реєстрація в обхід провайдера недоступна' 401 -X POST -H 'Content-Type: application/json' \
+            -d '{"displayName":"x","email":"x@example.test"}' "$base/api/users"
+          check_status 'Документ OpenAPI доступний у Development' 200 "$base/openapi/v1.json"
 
-          marker="baseline-$(openssl rand -hex 8)"
-          body="$(printf '{"displayName":"%s","email":"%s@example.test"}' "$marker" "$marker")"
-          check_status 'Реєстрація користувача' 201 -X POST -H 'Content-Type: application/json' -d "$body" "$base/api/users"
-          check_status 'Повторна реєстрація з тим самим e-mail' 409 -X POST -H 'Content-Type: application/json' -d "$body" "$base/api/users"
-
+          # Шифрування полів і підписи аудиту з реальними даними перевіряють інтеграційні тести (Testcontainers).
           psql_q() { psql -h 127.0.0.1 -U postgres -d homebudgetdb -v ON_ERROR_STOP=1 -tAc "$1"; }
-          plaintext="$(psql_q "select count(*) from budget.users where position(convert_to('$marker','UTF8') in display_name) > 0 or position(convert_to('$marker','UTF8') in email) > 0")"
-          if [[ "$plaintext" == 0 ]]; then
-            pass "Ім'я та e-mail зберігаються в БД лише як шифротекст"
+          if ! psql_q 'truncate budget.audit_entries' >/dev/null 2>&1; then
+            pass 'Журнал аудиту не можна очистити: TRUNCATE блокується тригером'
           else
-            fail "У budget.users знайдено відкритий текст ($plaintext рядків)"
-          fi
-
-          audit_rows="$(psql_q 'select count(*) from budget.audit_entries')"
-          if [[ "$audit_rows" -ge 1 ]] && ! psql_q 'delete from budget.audit_entries' >/dev/null 2>&1; then
-            pass 'Журнал аудиту ведеться, а DELETE блокується тригером'
-          else
-            fail "Журнал аудиту не захищено (рядків: $audit_rows)"
+            fail 'Журнал аудиту не захищено від TRUNCATE'
           fi
 
           printf '\n## Заголовки API (інформаційно)\n\n' >> "$report"

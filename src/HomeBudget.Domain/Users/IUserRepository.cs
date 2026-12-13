@@ -8,6 +8,8 @@ public interface IUserRepository
 
     Task<User?> FindByEmailAsync(EmailAddress email, CancellationToken cancellationToken = default);
 
+    Task<User?> FindByExternalSubjectAsync(string externalSubject, CancellationToken cancellationToken = default);
+
     Task<bool> ExistsWithEmailAsync(EmailAddress email, CancellationToken cancellationToken = default);
 
     void Add(User user);
