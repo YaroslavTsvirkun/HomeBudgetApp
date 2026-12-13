@@ -1,10 +1,12 @@
 import { lazy, Suspense } from "react";
-import { Navigate, Outlet, Route, Routes } from "react-router";
+import { Navigate, Outlet, Route, Routes, useLocation } from "react-router";
+import { callbackPath } from "./auth/authClient";
 import { HouseholdLayout } from "./components/Layout";
+import { AuthCallbackPage } from "./pages/AuthCallbackPage";
 import { HomeRedirect, HouseholdsPage } from "./pages/HouseholdsPage";
-import { LoginPage } from "./pages/LoginPage";
-import { useSession } from "./session/SessionContext";
-import { Loading } from "./components/ui";
+import { LoginPage, type LoginLocationState } from "./pages/LoginPage";
+import { useSession, useSignOut } from "./session/SessionContext";
+import { Card, ErrorBox, Loading } from "./components/ui";
 
 const AuditPage = lazy(() => import("./pages/AuditPage").then((m) => ({ default: m.AuditPage })));
 const BudgetsPage = lazy(() => import("./pages/BudgetsPage").then((m) => ({ default: m.BudgetsPage })));
@@ -16,16 +18,37 @@ const ReportsPage = lazy(() => import("./pages/ReportsPage").then((m) => ({ defa
 const TransactionsPage = lazy(() => import("./pages/TransactionsPage").then((m) => ({ default: m.TransactionsPage })));
 
 function RequireAccount() {
-  const { account } = useSession();
-  return account ? <Outlet /> : <Navigate to="/login" replace />;
+  const { status, error } = useSession();
+  const signOut = useSignOut();
+  const location = useLocation();
+  if (status === "loading") {
+    return <Loading />;
+  }
+  if (status === "anonymous") {
+    const state: LoginLocationState = { from: location.pathname + location.search };
+    return <Navigate to="/login" replace state={state} />;
+  }
+  if (status === "error") {
+    // Провайдер підтвердив особу, але API не прийняв користувача (напр. e-mail уже зайнятий іншим обліковим записом).
+    return (
+      <div className="login-page">
+        <Card title="Не вдалося відкрити профіль">
+          <ErrorBox error={error} />
+          <button className="btn" onClick={signOut}>Вийти</button>
+        </Card>
+      </div>
+    );
+  }
+  return <Outlet />;
 }
 
 export function App() {
-  const { account } = useSession();
+  const { status } = useSession();
   return (
     <Suspense fallback={<Loading />}>
     <Routes>
-      <Route path="/login" element={account ? <Navigate to="/" replace /> : <LoginPage />} />
+      <Route path={callbackPath} element={<AuthCallbackPage />} />
+      <Route path="/login" element={status === "authenticated" ? <Navigate to="/" replace /> : <LoginPage />} />
       <Route element={<RequireAccount />}>
         <Route index element={<HomeRedirect />} />
         <Route path="households" element={<HouseholdsPage />} />

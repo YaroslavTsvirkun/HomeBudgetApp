@@ -1,41 +1,28 @@
 import { useState } from "react";
-import { useMutation } from "@tanstack/react-query";
-import { useNavigate } from "react-router";
-import { usersApi } from "../api/endpoints";
-import { Form, SubmitButton } from "../components/forms";
-import { Avatar, Card, ErrorBox, Field } from "../components/ui";
+import { useLocation } from "react-router";
+import { Card, ErrorBox } from "../components/ui";
 import { useSession } from "../session/SessionContext";
-import type { Account } from "../session/session";
+
+/** Адреса, з якої відвідувача перенаправили на вхід (див. RequireAccount). */
+export interface LoginLocationState {
+  from?: string;
+}
 
 export function LoginPage() {
-  const navigate = useNavigate();
-  const { accounts, signIn, forget } = useSession();
-  const [displayName, setDisplayName] = useState("");
-  const [email, setEmail] = useState("");
-  const [userId, setUserId] = useState("");
+  const session = useSession();
+  const location = useLocation();
+  const returnTo = (location.state as LoginLocationState | null)?.from ?? "/";
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<unknown>(null);
 
-  const enter = (account: Account) => {
-    signIn(account);
-    navigate("/");
+  const go = (register: boolean) => {
+    setPending(true);
+    setError(null);
+    session.signIn(returnTo, register).catch((e: unknown) => {
+      setError(e);
+      setPending(false);
+    });
   };
-
-  const register = useMutation({
-    mutationFn: async () => {
-      const { id } = await usersApi.register(displayName.trim(), email.trim());
-      return usersApi.me(id);
-    },
-    onSuccess: (me) => enter(me),
-  });
-
-  const byId = useMutation({
-    mutationFn: () => usersApi.me(userId.trim()),
-    onSuccess: (me) => enter(me),
-  });
-
-  const continueAs = useMutation({
-    mutationFn: (id: string) => usersApi.me(id),
-    onSuccess: (me) => enter(me),
-  });
 
   return (
     <div className="login-page">
@@ -46,39 +33,13 @@ export function LoginPage() {
       </div>
 
       <div className="login-panels">
-        {accounts.length > 0 ? (
-          <Card title="Продовжити як">
-            <ul className="account-list">
-              {accounts.map((a) => (
-                <li key={a.id}>
-                  <button className="account" onClick={() => continueAs.mutate(a.id)} disabled={continueAs.isPending}>
-                    <Avatar name={a.displayName} />
-                    <span>
-                      <strong>{a.displayName}</strong>
-                      <small className="muted">{a.email}</small>
-                    </span>
-                  </button>
-                  <button className="icon-button" title="Забути на цьому пристрої" onClick={() => forget(a.id)}>×</button>
-                </li>
-              ))}
-            </ul>
-            <ErrorBox error={continueAs.error} />
-          </Card>
-        ) : null}
-
-        <Card title="Реєстрація">
-          <Form onSubmit={() => register.mutate()} error={register.error} actions={<SubmitButton pending={register.isPending}>Зареєструватися</SubmitButton>}>
-            <Field label="Ім’я">{(id) => <input id={id} value={displayName} onChange={(e) => setDisplayName(e.target.value)} required maxLength={100} autoComplete="name" />}</Field>
-            <Field label="E-mail">{(id) => <input id={id} type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" />}</Field>
-          </Form>
-        </Card>
-
-        <Card title="Вхід за ідентифікатором">
-          <Form onSubmit={() => byId.mutate()} error={byId.error} actions={<SubmitButton pending={byId.isPending} secondary>Увійти</SubmitButton>}>
-            <Field label="Ідентифікатор користувача" hint="Режим розробки: API довіряє заголовку X-User-Id.">
-              {(id) => <input id={id} value={userId} onChange={(e) => setUserId(e.target.value)} required pattern="[0-9a-fA-F-]{36}" placeholder="00000000-0000-0000-0000-000000000000" />}
-            </Field>
-          </Form>
+        <Card title="Вхід">
+          <p className="muted">Вхід і реєстрація відбуваються на сторінці сервера автентифікації; пароль застосунок не бачить.</p>
+          <div className="login-actions">
+            <button className="btn btn-primary" onClick={() => go(false)} disabled={pending}>Увійти</button>
+            <button className="btn" onClick={() => go(true)} disabled={pending}>Створити обліковий запис</button>
+          </div>
+          <ErrorBox error={error} />
         </Card>
       </div>
     </div>

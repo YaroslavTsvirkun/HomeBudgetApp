@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { budgetsApi, categoriesApi, householdsApi, recurringApi, reportsApi, transactionsApi, type TransactionFilter } from "./endpoints";
 import type { CategoryKind } from "./types";
 import type { Period } from "../lib/period";
@@ -11,6 +11,7 @@ export const queryKeys = {
   categories: (householdId: string, includeArchived: boolean) => ["household", householdId, "categories", includeArchived] as const,
   members: (householdId: string) => ["household", householdId, "members"] as const,
   transactions: (householdId: string, filter: TransactionFilter) => ["household", householdId, "transactions", filter] as const,
+  transactionPages: (householdId: string, filter: TransactionFilter) => ["household", householdId, "transactions", "pages", filter] as const,
   budgets: (householdId: string, month: string) => ["household", householdId, "budgets", month] as const,
   recurring: (householdId: string) => ["household", householdId, "recurring"] as const,
   summary: (householdId: string, period: Period) => ["household", householdId, "summary", period.from, period.to] as const,
@@ -35,8 +36,26 @@ export function useMembers(householdId: string) {
   return useQuery({ queryKey: queryKeys.members(householdId), queryFn: () => householdsApi.members(householdId) });
 }
 
+/** Одна сторінка: для коротких списків на зразок «Останні операції». */
 export function useTransactions(householdId: string, filter: TransactionFilter) {
-  return useQuery({ queryKey: queryKeys.transactions(householdId, filter), queryFn: () => transactionsApi.list(householdId, filter) });
+  return useQuery({
+    queryKey: queryKeys.transactions(householdId, filter),
+    queryFn: () => transactionsApi.list(householdId, filter),
+    select: (page) => page.items,
+  });
+}
+
+/**
+ * Сторінки транзакцій за курсором: наступна підвантажується через fetchNextPage («Показати ще»).
+ * Після інвалідації TanStack Query перезавантажує всі вже відкриті сторінки по черзі, тож список не скидається.
+ */
+export function useTransactionPages(householdId: string, filter: TransactionFilter) {
+  return useInfiniteQuery({
+    queryKey: queryKeys.transactionPages(householdId, filter),
+    queryFn: ({ pageParam }) => transactionsApi.list(householdId, { ...filter, cursor: pageParam }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+  });
 }
 
 export function useBudgetStatus(householdId: string, month: string) {

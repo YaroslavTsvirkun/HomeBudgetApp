@@ -15,7 +15,7 @@ import {
   recordExpenseResponseSchema,
   recurringListResponseSchema,
   summaryResponseSchema,
-  transactionSchema,
+  transactionPageSchema,
   trendResponseSchema,
   type HouseholdRole,
   type RecurrenceFrequency,
@@ -24,8 +24,7 @@ import {
 const h = (householdId: string) => `/households/${householdId}`;
 
 export const usersApi = {
-  register: (displayName: string, email: string) => http.post("/users", idResponseSchema, { displayName, email }),
-  me: (userId?: string) => http.get("/users/me", currentUserSchema, undefined, userId),
+  me: () => http.get("/users/me", currentUserSchema),
 };
 
 export const householdsApi = {
@@ -66,6 +65,11 @@ export interface TransactionFilter {
   take?: number;
 }
 
+/** Фільтр і позиція: cursor — значення nextCursor попередньої сторінки. */
+export interface TransactionPageRequest extends TransactionFilter {
+  cursor?: string;
+}
+
 export interface TransactionInput {
   kind: CategoryKind;
   categoryId: string;
@@ -78,8 +82,8 @@ export interface TransactionInput {
 }
 
 export const transactionsApi = {
-  list: (householdId: string, filter: TransactionFilter) =>
-    http.get(`${h(householdId)}/transactions`, z.array(transactionSchema), { ...filter }),
+  list: (householdId: string, request: TransactionPageRequest) =>
+    http.get(`${h(householdId)}/transactions`, transactionPageSchema, { ...request }),
   recordIncome: (householdId: string, t: TransactionInput) =>
     http.post(`${h(householdId)}/incomes`, idResponseSchema, {
       categoryId: t.categoryId, amount: t.amount, currency: t.currency, occurredOn: t.occurredOn, note: t.note, source: t.counterparty,

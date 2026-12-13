@@ -17,7 +17,7 @@ partial class HomeBudgetDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261211191857_AddBudgetsAndRecurringTransactions";
+    public override string LastMigrationId => "20261213181137_AddUserExternalSubject";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -655,6 +655,11 @@ partial class HomeBudgetDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("bytea")
                     .HasColumnName("email_index");
 
+                b.Property<string>("ExternalSubject")
+                    .HasMaxLength(255)
+                    .HasColumnType("character varying(255)")
+                    .HasColumnName("external_subject");
+
                 b.Property<bool>("IsActive")
                     .HasColumnType("boolean")
                     .HasColumnName("is_active");
@@ -682,6 +687,11 @@ partial class HomeBudgetDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("EmailIndex")
                     .IsUnique()
                     .HasDatabaseName("ix_users_email_index");
+
+                b.HasIndex("ExternalSubject")
+                    .IsUnique()
+                    .HasDatabaseName("ix_users_external_subject")
+                    .HasFilter("external_subject IS NOT NULL");
 
                 b.HasIndex("ModifiedById")
                     .HasDatabaseName("ix_users_modified_by_id");

@@ -3,7 +3,8 @@
 
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
-import { CategoryKind, HouseholdRole, PaymentMethod, type BudgetAlert, type Category, type CurrentUser, type Household, type Transaction } from "../api/types";
+import { CategoryKind, HouseholdRole, PaymentMethod, type BudgetAlert, type Category, type CurrentUser, type Household, type Transaction, type TransactionTotal } from "../api/types";
+import { testToken } from "./auth";
 
 export const user: CurrentUser = {
   id: "0f8fad5b-d9cb-469f-a165-70867728950e",
@@ -100,15 +101,31 @@ async function record(request: Request): Promise<Record<string, unknown>> {
   return (body ?? {}) as Record<string, unknown>;
 }
 
+/** Сторінка за курсором у тому самому порядку, що й на сервері: від найновіших; курсор тут — просто зсув. */
+function transactionPage(url: URL) {
+  const take = Number(url.searchParams.get("take") ?? 100);
+  const offset = Number(url.searchParams.get("cursor") ?? 0);
+  const visible = db.transactions
+    .filter((t) => !t.isDeleted)
+    .toSorted((a, b) => b.occurredOn.localeCompare(a.occurredOn) || b.createdAtUtc.localeCompare(a.createdAtUtc) || b.id.localeCompare(a.id));
+  const totals = new Map<string, TransactionTotal>();
+  for (const t of visible) {
+    const total = totals.get(t.currency) ?? { currency: t.currency, incomes: 0, expenses: 0, count: 0 };
+    total[t.kind === CategoryKind.Income ? "incomes" : "expenses"] += t.amount;
+    total.count += 1;
+    totals.set(t.currency, total);
+  }
+  const items = visible.slice(offset, offset + take);
+  return { items, nextCursor: offset + take < visible.length ? String(offset + take) : null, totals: [...totals.values()] };
+}
+
 export const handlers = [
-  http.post(api("/users"), async ({ request }) => {
-    await record(request);
-    return HttpResponse.json({ id: user.id }, { status: 201 });
-  }),
-  http.get(api("/users/me"), ({ request }) =>
-    request.headers.get("X-User-Id") === user.id
-      ? HttpResponse.json(user)
-      : HttpResponse.json({ title: "user.not_found", status: 404 }, { status: 404 })),
+  // Як справжній API: без чинного токена доступу будь-який запит отримує 401, і обробники нижче не виконуються.
+  http.all(api("/*"), ({ request }) =>
+    request.headers.get("Authorization") === `Bearer ${testToken}`
+      ? undefined
+      : HttpResponse.json({ title: "http.401", status: 401 }, { status: 401 })),
+  http.get(api("/users/me"), () => HttpResponse.json(user)),
   http.get(api("/households"), () => HttpResponse.json(db.households)),
 
   http.get(api("/households/:householdId/categories"), ({ request }) => {
@@ -135,7 +152,7 @@ export const handlers = [
     return new HttpResponse(null, { status: 204 });
   }),
 
-  http.get(api("/households/:householdId/transactions"), () => HttpResponse.json(db.transactions.filter((t) => !t.isDeleted))),
+  http.get(api("/households/:householdId/transactions"), ({ request }) => HttpResponse.json(transactionPage(new URL(request.url)))),
   http.post(api("/households/:householdId/expenses"), async ({ request }) => {
     const body = await record(request);
     const created = transaction({

@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace HomeBudget.Api.Common.Endpoints;
 
-/// <summary>Translates use-case results into HTTP responses (RFC 9457 problem details for failures).</summary>
+/// <summary>Перетворює результати сценаріїв на HTTP-відповіді (відмови — у форматі problem details за RFC 9457).</summary>
 internal static class ResultExtensions
 {
     public static IResult ToHttpResult<T>(this Result<T> result, Func<T, IResult> onSuccess)
@@ -16,8 +16,13 @@ internal static class ResultExtensions
     public static IResult ToHttpResult<T>(this Result<T> result) => result.ToHttpResult(value =>
         value is Unit ? TypedResults.NoContent() : TypedResults.Ok(value));
 
-    public static IResult ToCreated(this Result<Guid> result, Func<Guid, string> location) =>
-        result.ToHttpResult(id => TypedResults.Created(location(id), new CreatedResponse(id)));
+    /// <summary>201 Created з адресою нового ресурсу, побудованою за іменем маршруту, а не складеною рядком.</summary>
+    /// <param name="routeValues">Параметри маршруту для ідентифікатора створеного ресурсу.</param>
+    public static IResult ToCreatedAtRoute(this Result<Guid> result, string routeName, Func<Guid, object> routeValues)
+    {
+        ArgumentNullException.ThrowIfNull(routeValues);
+        return result.ToHttpResult(id => TypedResults.CreatedAtRoute(new CreatedResponse(id), routeName, routeValues(id)));
+    }
 
     private static ProblemHttpResult ToProblem(Failure failure) => TypedResults.Problem(
         title: failure.Code,
@@ -41,6 +46,8 @@ internal static class ResultExtensions
     };
 }
 
-internal sealed record CreatedResponse(Guid Id);
+/// <summary>Тіло відповіді 201 Created: ідентифікатор нового ресурсу.</summary>
+public sealed record CreatedResponse(Guid Id);
 
-internal sealed record FailureDetail(string Code, string Message);
+/// <summary>Окрема помилка валідації в полі <c>errors</c> problem details.</summary>
+public sealed record FailureDetail(string Code, string Message);

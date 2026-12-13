@@ -84,7 +84,7 @@ public static class ListRecurringTransactions
             return new Response(items, totals);
         }
 
-        private static Item ToItem(RecurringTransaction t, string categoryName) => new(
+        internal static Item ToItem(RecurringTransaction t, string categoryName) => new(
             t.Id.Value,
             t.Kind,
             t.CategoryId.Value,

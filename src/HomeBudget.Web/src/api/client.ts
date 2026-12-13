@@ -25,13 +25,20 @@ export class ApiError extends Error {
   }
 }
 
-export type UserIdProvider = () => string | null;
+/** Звідки клієнт API бере токен доступу; надає модуль сесії. */
+export interface TokenSource {
+  /** Поточний токен доступу або null для анонімного відвідувача. */
+  accessToken(): string | null;
+  /** Оновлює токен після відповіді 401; false, якщо сесія завершилася й потрібен повторний вхід. */
+  renew(): Promise<boolean>;
+}
 
-let currentUserId: UserIdProvider = () => null;
+const anonymous: TokenSource = { accessToken: () => null, renew: () => Promise.resolve(false) };
 
-/** API для розробки довіряє заголовку X-User-Id; його значення надає модуль сесії. */
-export function setUserIdProvider(provider: UserIdProvider): void {
-  currentUserId = provider;
+let tokens: TokenSource = anonymous;
+
+export function setTokenSource(source: TokenSource | null): void {
+  tokens = source ?? anonymous;
 }
 
 type Query = Record<string, string | number | boolean | null | undefined>;
@@ -50,7 +57,6 @@ export function buildUrl(path: string, query?: Query): string {
 interface RequestOptions {
   query?: Query;
   body?: unknown;
-  userId?: string;
 }
 
 /** Код помилки, коли відповідь не відповідає контракту, під який написано клієнт. */
@@ -60,20 +66,27 @@ export const contractViolationCode = "api.contract";
 export const noContent = z.unknown().transform((): void => undefined);
 
 async function request<S extends z.ZodType>(method: string, path: string, schema: S, options: RequestOptions = {}): Promise<z.output<S>> {
-  const headers: Record<string, string> = { Accept: "application/json" };
-  const userId = options.userId ?? currentUserId();
-  if (userId) {
-    headers["X-User-Id"] = userId;
-  }
-  if (options.body !== undefined) {
-    headers["Content-Type"] = "application/json";
-  }
+  const send = () => {
+    const headers: Record<string, string> = { Accept: "application/json" };
+    const token = tokens.accessToken();
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+    if (options.body !== undefined) {
+      headers["Content-Type"] = "application/json";
+    }
+    return fetch(buildUrl(path, options.query), {
+      method,
+      headers,
+      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+    });
+  };
 
-  const response = await fetch(buildUrl(path, options.query), {
-    method,
-    headers,
-    body: options.body === undefined ? undefined : JSON.stringify(options.body),
-  });
+  let response = await send();
+  // Токен міг закінчитися між автоматичними оновленнями: оновлюємо його й повторюємо запит один раз.
+  if (response.status === 401 && tokens.accessToken() !== null && (await tokens.renew())) {
+    response = await send();
+  }
 
   if (!response.ok) {
     throw new ApiError(response.status, await readProblem(response));
@@ -106,8 +119,8 @@ async function readProblem(response: Response): Promise<ProblemDetails> {
 }
 
 export const http = {
-  get: <S extends z.ZodType>(path: string, schema: S, query?: Query, userId?: string) => request("GET", path, schema, { query, userId }),
-  post: <S extends z.ZodType>(path: string, schema: S, body?: unknown, userId?: string) => request("POST", path, schema, { body, userId }),
+  get: <S extends z.ZodType>(path: string, schema: S, query?: Query) => request("GET", path, schema, { query }),
+  post: <S extends z.ZodType>(path: string, schema: S, body?: unknown) => request("POST", path, schema, { body }),
   put: (path: string, body: unknown) => request("PUT", path, noContent, { body }),
   delete: (path: string) => request("DELETE", path, noContent),
 };

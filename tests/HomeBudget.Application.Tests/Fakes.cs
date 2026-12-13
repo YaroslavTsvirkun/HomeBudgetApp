@@ -106,3 +106,22 @@ internal sealed class FakeRecurringTransactionRepository : IRecurringTransaction
 
     public void Remove(RecurringTransaction recurringTransaction) => Items.Remove(recurringTransaction);
 }
+
+internal sealed class FakeUserRepository : HomeBudget.Domain.Users.IUserRepository
+{
+    public List<HomeBudget.Domain.Users.User> Items { get; } = [];
+
+    public Task<HomeBudget.Domain.Users.User?> FindAsync(UserId id, CancellationToken cancellationToken = default) =>
+        Task.FromResult(Items.Find(u => u.Id == id));
+
+    public Task<HomeBudget.Domain.Users.User?> FindByEmailAsync(HomeBudget.Domain.Users.EmailAddress email, CancellationToken cancellationToken = default) =>
+        Task.FromResult(Items.Find(u => u.Email == email));
+
+    public Task<HomeBudget.Domain.Users.User?> FindByExternalSubjectAsync(string externalSubject, CancellationToken cancellationToken = default) =>
+        Task.FromResult(Items.Find(u => u.ExternalSubject == externalSubject));
+
+    public Task<bool> ExistsWithEmailAsync(HomeBudget.Domain.Users.EmailAddress email, CancellationToken cancellationToken = default) =>
+        Task.FromResult(Items.Exists(u => u.Email == email));
+
+    public void Add(HomeBudget.Domain.Users.User user) => Items.Add(user);
+}

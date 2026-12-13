@@ -1,0 +1,72 @@
+{
+  "realm": "homebudget",
+  "displayName": "Домашній бюджет",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": true,
+  "registrationEmailAsUsername": false,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "resetPasswordAllowed": false,
+  "rememberMe": true,
+  "verifyEmail": false,
+  "accessTokenLifespan": 300,
+  "ssoSessionIdleTimeout": 1800,
+  "ssoSessionMaxLifespan": 36000,
+  "internationalizationEnabled": true,
+  "supportedLocales": ["uk", "en"],
+  "defaultLocale": "uk",
+  "clients": [
+    {
+      "clientId": "homebudget-web",
+      "name": "Домашній бюджет — веб-клієнт",
+      "enabled": true,
+      "publicClient": true,
+      "protocol": "openid-connect",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "rootUrl": "http://localhost:5173",
+      "baseUrl": "/",
+      "redirectUris": ["http://localhost:5173/*"],
+      "webOrigins": ["http://localhost:5173"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:5173/*"
+      },
+      "protocolMappers": [
+        {
+          "name": "homebudget-api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "homebudget-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "demo",
+      "email": "demo@homebudget.test",
+      "emailVerified": true,
+      "firstName": "Олена",
+      "lastName": "Демо",
+      "enabled": true,
+      "credentials": [{ "type": "password", "value": "Demo-Budget-2026", "temporary": false }]
+    },
+    {
+      "username": "partner",
+      "email": "partner@homebudget.test",
+      "emailVerified": true,
+      "firstName": "Андрій",
+      "lastName": "Демо",
+      "enabled": true,
+      "credentials": [{ "type": "password", "value": "Partner-Budget-2026", "temporary": false }]
+    }
+  ]
+}

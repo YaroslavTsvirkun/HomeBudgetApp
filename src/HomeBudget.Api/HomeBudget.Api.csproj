@@ -3,6 +3,9 @@
     <UserSecretsId>homebudget-api-7c1e0f3a</UserSecretsId>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
+    <!-- Microsoft.IdentityModel 8.19.2 тягне вразливу 10.0.2 (GHSA-jhxf-6qff-p2jg); піднімаємо до виправленої версії. -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
   </ItemGroup>
