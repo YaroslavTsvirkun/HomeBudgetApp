@@ -145,8 +145,14 @@ jobs:
           check_status 'Старий заголовок X-User-Id більше не діє' 401 \
             -H "X-User-Id: $(cat /proc/sys/kernel/random/uuid)" "$base/api/households"
           check_status 'Підроблений токен відхиляється' 401 -H 'Authorization: Bearer abc.def.ghi' "$base/api/households"
-          check_status 'Реєстрація в обхід провайдера недоступна' 401 -X POST -H 'Content-Type: application/json' \
-            -d '{"displayName":"x","email":"x@example.test"}' "$base/api/users"
+          # Маршруту реєстрації більше немає: прийнятні 401, 404 або 405, аби запит не створив користувача.
+          registration="$(status -X POST -H 'Content-Type: application/json' \
+            -d '{"displayName":"x","email":"x@example.test"}' "$base/api/users")" || registration=000
+          if [[ "$registration" == 401 || "$registration" == 404 || "$registration" == 405 ]]; then
+            pass "Реєстрації в обхід провайдера немає (HTTP $registration)"
+          else
+            fail "Реєстрація в обхід провайдера відповіла HTTP $registration"
+          fi
           check_status 'Документ OpenAPI доступний у Development' 200 "$base/openapi/v1.json"
 
           # Шифрування полів і підписи аудиту з реальними даними перевіряють інтеграційні тести (Testcontainers).
