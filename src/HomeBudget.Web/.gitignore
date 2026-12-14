@@ -1,1 +1,5 @@
 dist/
+# Наскрізні тести: збережена сесія тестового користувача й звіти Playwright
+e2e/.auth/
+test-results/
+playwright-report/

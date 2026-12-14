@@ -8,10 +8,15 @@ export interface LoginLocationState {
   from?: string;
 }
 
+/** Стан навігації приходить з історії браузера, тож його форму перевіряємо, а не припускаємо. */
+function returnPath(state: unknown): string {
+  return typeof state === "object" && state !== null && "from" in state && typeof state.from === "string" ? state.from : "/";
+}
+
 export function LoginPage() {
   const session = useSession();
   const location = useLocation();
-  const returnTo = (location.state as LoginLocationState | null)?.from ?? "/";
+  const returnTo = returnPath(location.state);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<unknown>(null);
 

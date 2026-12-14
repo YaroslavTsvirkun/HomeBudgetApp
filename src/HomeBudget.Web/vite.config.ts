@@ -27,8 +27,17 @@ export default defineConfig({
       "/api": { target: apiTarget, changeOrigin: true, secure: false },
     },
   },
+  // `npm run preview` віддає збірку для розгортання: лише в ній працює service worker (PWA, перегляд без мережі).
+  preview: {
+    proxy: {
+      "/api": { target: apiTarget, changeOrigin: true, secure: false },
+    },
+  },
   test: {
     environment: "jsdom",
     setupFiles: ["./src/test/setup.ts"],
+    testTimeout: 15_000,
+    // Наскрізні тести Playwright (e2e/) запускаються окремо, проти застосунку під Aspire.
+    include: ["src/**/*.test.{ts,tsx}"],
   },
 });

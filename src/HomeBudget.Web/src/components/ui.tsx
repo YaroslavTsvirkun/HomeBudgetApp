@@ -85,11 +85,18 @@ export function Field({ label, hint, error, children }: {
   );
 }
 
+function errorMessage(error: unknown): string {
+  if (error instanceof Error) {
+    return error.message;
+  }
+  return typeof error === "string" ? error : "Сталася неочікувана помилка.";
+}
+
 export function ErrorBox({ error }: { error: unknown }) {
   if (!error) {
     return null;
   }
-  const lines = error instanceof ApiError ? error.lines : [error instanceof Error ? error.message : String(error)];
+  const lines = error instanceof ApiError ? error.lines : [errorMessage(error)];
   return (
     <div className="alert alert-error" role="alert">
       {lines.length === 1 ? lines[0] : <ul>{lines.map((l) => <li key={l}>{l}</li>)}</ul>}
@@ -127,11 +134,14 @@ export function QueryState<T>({ query, empty, isEmpty }: { query: QueryLike<T>; 
   );
 }
 
-/** Таблиця з прокручуванням: клітинки заголовка передаються в head, рядки — в children. */
-export function DataTable({ head, children }: { head: ReactNode; children: ReactNode }) {
+/**
+ * Таблиця з прокручуванням: клітинки заголовка передаються в head, рядки — в children.
+ * cards: на телефоні кожен рядок стає карткою, а підпис колонки береться з data-label клітинки.
+ */
+export function DataTable({ head, children, cards = false }: { head: ReactNode; children: ReactNode; cards?: boolean }) {
   return (
     <div className="table-wrap">
-      <table className="table">
+      <table className={cards ? "table table-cards" : "table"}>
         <thead>
           <tr>{head}</tr>
         </thead>
@@ -183,7 +193,7 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) {
-      return;
+      return undefined;
     }
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     dialog.showModal();
@@ -239,7 +249,7 @@ export function ConfirmButton({ onConfirm, children, confirmText = "Підтве
   const [armed, setArmed] = useState(false);
   useEffect(() => {
     if (!armed) {
-      return;
+      return undefined;
     }
     const timer = setTimeout(() => setArmed(false), 3000);
     return () => clearTimeout(timer);

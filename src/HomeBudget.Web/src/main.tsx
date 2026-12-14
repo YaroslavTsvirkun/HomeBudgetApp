@@ -5,6 +5,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ApiError } from "./api/client";
 import { App } from "./App";
 import { createOidcClient } from "./auth/authClient";
+import { registerServiceWorker } from "./lib/offline";
+import { applyTheme, readTheme } from "./lib/theme";
 import { ToastProvider } from "./components/Toasts";
 import { SessionProvider } from "./session/SessionContext";
 import "./styles.css";
@@ -19,6 +21,10 @@ const queryClient = new QueryClient({
     },
   },
 });
+
+// Тема до першого рендеру, щоб сторінка не блимала світлою, коли обрано темну.
+applyTheme(readTheme());
+registerServiceWorker();
 
 const authClient = createOidcClient(import.meta.env.VITE_OIDC_AUTHORITY, import.meta.env.VITE_OIDC_CLIENT_ID);
 

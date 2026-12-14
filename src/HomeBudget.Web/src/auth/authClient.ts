@@ -40,7 +40,10 @@ interface ReturnState {
 const isReturnState = (value: unknown): value is ReturnState =>
   typeof value === "object" && value !== null && typeof (value as Partial<ReturnState>).returnTo === "string";
 
-const toAuthUser = (user: User | null): AuthUser | null => (user && !user.expired ? { accessToken: user.access_token } : null);
+// Без мережі прострочений вхід лишається: оновити токен однаково неможливо, а збережені дані віддає service worker.
+// Щойно мережа з'явиться, перший запит отримає 401, клієнт оновить токен або поверне на сторінку входу.
+const toAuthUser = (user: User | null, allowExpired = !navigator.onLine): AuthUser | null =>
+  user && (allowExpired || !user.expired) ? { accessToken: user.access_token } : null;
 
 /** Клієнт для Keycloak з oidc-client-ts. Токени живуть у sessionStorage: лише в цій вкладці й до її закриття. */
 export function createOidcClient(authority: string, clientId: string, origin = window.location.origin): AuthClient {
@@ -71,6 +74,9 @@ export function createOidcClient(authority: string, clientId: string, origin = w
       try {
         return toAuthUser(await manager.signinSilent());
       } catch {
+        if (!navigator.onLine) {
+          return toAuthUser(await manager.getUser(), true);
+        }
         await manager.removeUser();
         return null;
       }

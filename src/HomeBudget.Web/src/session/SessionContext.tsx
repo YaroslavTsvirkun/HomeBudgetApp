@@ -4,6 +4,7 @@ import { setTokenSource } from "../api/client";
 import { usersApi } from "../api/endpoints";
 import type { CurrentUser } from "../api/types";
 import type { AuthClient, AuthUser } from "../auth/authClient";
+import { claimOfflineData, clearOfflineData } from "../lib/offline";
 
 /** loading — перевіряємо збережену сесію; anonymous — потрібен вхід; error — провайдер упустив, а API відмовив. */
 export type SessionStatus = "loading" | "anonymous" | "authenticated" | "error";
@@ -59,6 +60,14 @@ export function SessionProvider({ client, children }: { client: AuthClient; chil
   const signedIn = user !== null;
   const me = useQuery({ queryKey: ["me", signedIn], queryFn: usersApi.me, enabled: signedIn, staleTime: Infinity });
 
+  // Збережені для роботи без мережі відповіді API належать одному користувачеві: інший вхід у цьому браузері їх видаляє.
+  const accountId = me.data?.id;
+  useEffect(() => {
+    if (accountId) {
+      void claimOfflineData(accountId);
+    }
+  }, [accountId]);
+
   const value = useMemo<SessionValue>(() => {
     let status: SessionStatus = "authenticated";
     if (!ready || (signedIn && me.isPending)) {
@@ -81,6 +90,7 @@ export function SessionProvider({ client, children }: { client: AuthClient; chil
       signOut: async () => {
         changeUser(null);
         queryClient.clear();
+        await clearOfflineData();
         await client.signOut();
       },
     };

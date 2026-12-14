@@ -1,5 +1,6 @@
 import { screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { closest } from "../test/dom";
 import { renderApp } from "../test/render";
 import { db, groceries, household } from "../test/server";
 
@@ -8,7 +9,7 @@ const page = `/h/${household.id}/categories`;
 describe("CategoriesPage", () => {
   it("creates a subcategory under the chosen parent", async () => {
     const { user } = renderApp(page);
-    const groceriesRow = (await screen.findByText(groceries.name)).closest("li") as HTMLElement;
+    const groceriesRow = closest(await screen.findByText(groceries.name), "li");
 
     await user.click(within(groceriesRow).getByRole("button", { name: "+ Під" }));
     const dialog = within(screen.getByRole("dialog", { name: "Нова категорія: витрати" }));
@@ -29,7 +30,7 @@ describe("CategoriesPage", () => {
 
   it("rejects a blank name without calling the API", async () => {
     const { user } = renderApp(page);
-    const expenses = (await screen.findByRole("heading", { name: "Витрати" })).closest(".card") as HTMLElement;
+    const expenses = closest(await screen.findByRole("heading", { name: "Витрати" }), ".card");
 
     await user.click(within(expenses).getByRole("button", { name: "+ Категорія" }));
     const dialog = within(screen.getByRole("dialog"));
@@ -42,7 +43,7 @@ describe("CategoriesPage", () => {
 
   it("archives a category only after the second click", async () => {
     const { user } = renderApp(page);
-    const groceriesRow = (await screen.findByText(groceries.name)).closest("li") as HTMLElement;
+    const groceriesRow = closest(await screen.findByText(groceries.name), "li");
 
     await user.click(within(groceriesRow).getByRole("button", { name: "Архівувати" }));
     expect(db.requests).toEqual([]);

@@ -59,16 +59,14 @@ export function resolvePeriod(choice: PeriodChoice, now: string = today()): Peri
   return typeof choice === "string" ? presetPeriod(choice, now) : choice;
 }
 
+// Таблиця, а не switch: новий пресет без межі періоду не скомпілюється.
+const presetPeriods: Record<PresetKey, (now: string) => Period> = {
+  thisMonth: (now) => monthPeriod(monthOf(now)),
+  lastMonth: (now) => monthPeriod(addMonths(monthOf(now), -1)),
+  last3Months: (now) => ({ from: monthPeriod(addMonths(monthOf(now), -2)).from, to: monthPeriod(monthOf(now)).to }),
+  thisYear: (now) => ({ from: `${now.slice(0, 4)}-01-01`, to: `${now.slice(0, 4)}-12-31` }),
+};
+
 export function presetPeriod(key: PresetKey, now: string = today()): Period {
-  const month = monthOf(now);
-  switch (key) {
-    case "thisMonth":
-      return monthPeriod(month);
-    case "lastMonth":
-      return monthPeriod(addMonths(month, -1));
-    case "last3Months":
-      return { from: monthPeriod(addMonths(month, -2)).from, to: monthPeriod(month).to };
-    case "thisYear":
-      return { from: `${now.slice(0, 4)}-01-01`, to: `${now.slice(0, 4)}-12-31` };
-  }
+  return presetPeriods[key](now);
 }

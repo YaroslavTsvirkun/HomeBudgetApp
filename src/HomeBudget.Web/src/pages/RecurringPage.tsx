@@ -94,6 +94,7 @@ export function RecurringPage() {
         />
         {list.data && list.data.templates.length > 0 ? (
           <DataTable
+            cards
             head={
               <>
                 <th>Категорія</th>
@@ -109,13 +110,13 @@ export function RecurringPage() {
           >
             {list.data.templates.map((t) => (
               <tr key={t.id}>
-                <td>{t.categoryName} <SubText>{kindLabels[t.kind]}</SubText></td>
-                <td>{t.counterparty ?? "—"}{t.note ? <SubText>{t.note}</SubText> : null}</td>
-                <td>{formatSchedule(t.frequency, t.interval)}<SubText>з {formatDate(t.startsOn)}{t.endsOn ? ` по ${formatDate(t.endsOn)}` : ""}</SubText></td>
-                <td>{t.state === TemplateState.Active ? formatDate(t.nextOccurrenceOn) : "—"}<SubText>виконано: {t.occurrenceCount}</SubText></td>
-                <td className="num"><KindMoney kind={t.kind} amount={t.amount} currency={t.currency} /></td>
-                <td className="num"><Money amount={t.monthlyEquivalent} currency={t.currency} /></td>
-                <td><Badge tone={stateTone[t.state]}>{templateStateLabels[t.state]}</Badge></td>
+                <td data-label="Категорія">{t.categoryName} <SubText>{kindLabels[t.kind]}</SubText></td>
+                <td data-label="Контрагент">{t.counterparty ?? "—"}{t.note ? <SubText>{t.note}</SubText> : null}</td>
+                <td data-label="Розклад">{formatSchedule(t.frequency, t.interval)}<SubText>з {formatDate(t.startsOn)}{t.endsOn ? ` по ${formatDate(t.endsOn)}` : ""}</SubText></td>
+                <td data-label="Наступна дата">{t.state === TemplateState.Active ? formatDate(t.nextOccurrenceOn) : "—"}<SubText>виконано: {t.occurrenceCount}</SubText></td>
+                <td data-label="Сума" className="num"><KindMoney kind={t.kind} amount={t.amount} currency={t.currency} /></td>
+                <td data-label="На місяць" className="num"><Money amount={t.monthlyEquivalent} currency={t.currency} /></td>
+                <td data-label="Стан"><Badge tone={stateTone[t.state]}>{templateStateLabels[t.state]}</Badge></td>
                 <td className="actions">
                   {canEdit(t) ? (
                     <>
@@ -226,7 +227,7 @@ function RecurringForm({ household, template, onClose }: { household: Household;
         <>
           <div className="row">
             <Field label="Кожні" error={errors.every}>
-              {(id, aria) => <input id={id} type="number" min={1} max={99} value={values.every} onChange={(e) => set("every", e.target.value)} required className="narrow" {...aria} />}
+              {(id, aria) => <input id={id} type="number" inputMode="numeric" min={1} max={99} value={values.every} onChange={(e) => set("every", e.target.value)} required className="narrow" {...aria} />}
             </Field>
             <Field label="Одиниця">{(id) => <EnumSelect id={id} value={values.frequency} values={frequencies} labels={frequencyUnitLabels} onChange={(v) => set("frequency", v)} />}</Field>
           </div>
