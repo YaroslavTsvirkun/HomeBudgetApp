@@ -4,6 +4,7 @@
 // Стратегії:
 //   * сторінки (навігація) — спершу мережа, без неї — збережена оболонка index.html;
 //   * /assets/* — спершу кеш: імена файлів містять хеш вмісту, тож файл за адресою не змінюється;
+//   * значок, маніфест та іконки оболонки — спершу кеш, бо без них оболонка без мережі показувалася б зі зламаними зображеннями;
 //   * GET /api/* — спершу мережа, без неї — остання успішна відповідь. Зміни (POST, PUT, DELETE) не кешуються
 //     й без мережі завершуються помилкою, яку показує сторінка.
 // Кеш відповідей API містить фінансові дані, тож сторінка видаляє його під час виходу (clearOfflineData).
@@ -13,6 +14,7 @@ const assetCache = "homebudget-assets-v1";
 const apiCache = "homebudget-api-v1";
 const currentCaches = new Set([shellCache, assetCache, apiCache]);
 const shellUrls = ["/", "/favicon.svg", "/manifest.webmanifest", "/icons/icon-192.png"];
+const shellFiles = new Set(shellUrls.filter((url) => url !== "/"));
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(shellCache).then((cache) => cache.addAll(shellUrls)).then(() => self.skipWaiting()));
@@ -39,6 +41,8 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(navigation(request));
   } else if (url.pathname.startsWith("/assets/")) {
     event.respondWith(cacheFirst(request, assetCache));
+  } else if (shellFiles.has(url.pathname)) {
+    event.respondWith(cacheFirst(request, shellCache));
   }
 });
 
