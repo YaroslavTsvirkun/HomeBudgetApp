@@ -143,6 +143,37 @@ dotnet run --project src/HomeBudget.AppHost
 а після нього — `web` (Vite dev server; адреса API передається через `services__api__*`, запити `/api`
 проксуються, тож CORS не потрібен). Адресу клієнта видно на дашборді Aspire.
 
+#### Облікові дані адміністраторів
+
+Логін і пароль суперкористувача PostgreSQL і адміністратора Keycloak — параметри Aspire (секція `Parameters`
+конфігурації AppHost). На дашборді Aspire вони видні як ресурси-параметри; паролі там приховані.
+
+| Параметр | Що задає | За замовчуванням |
+|---|---|---|
+| `postgres-username` | Суперкористувач PostgreSQL (з ним підключаються `migrations`, `api`, pgAdmin) | `postgres` (`appsettings.json`) |
+| `postgres-password` | Його пароль | генерується під час першого запуску й зберігається |
+| `keycloak-username` | Адміністратор Keycloak (реалм `master`, консоль `https://localhost:8080/admin`) | `admin` (`appsettings.json`) |
+| `keycloak-password` | Його пароль | генерується під час першого запуску й зберігається |
+
+Задати власні значення можна так:
+
+* **Дашборд Aspire**: ресурс-параметр → поле значення → «Set parameter»; з позначкою «Save to user secrets»
+  значення зберігається для наступних запусків. Там само видно згенерований пароль (після підтвердження показу).
+* **Змінні середовища** перед запуском AppHost — вони мають перевагу над збереженими значеннями:
+
+  ```powershell
+  ${env:Parameters__keycloak-username} = "superadmin"; ${env:Parameters__keycloak-password} = "<пароль>"
+  ```
+
+* **Файл сховища Aspire** `%USERPROFILE%\.aspire\secrets\homebudget-apphost-3f8a6c27\Development.json`
+  (ключі `Parameters:postgres-password` тощо). `dotnet user-secrets` тут не допоможе: значення зі сховища Aspire
+  мають перевагу над ним.
+
+> PostgreSQL і Keycloak читають ці значення лише під час першого створення тому (`homebudget-postgres-data`,
+> `homebudget-keycloak-data`). Для вже створеного тому новий пароль треба також змінити в самому сервісі
+> (`ALTER ROLE ... PASSWORD` у PostgreSQL, обліковий запис у консолі Keycloak) або видалити том — тоді дані
+> й облікові записи створяться заново. Інакше `api` не підключиться до бази з новим паролем.
+
 Окремо від Aspire клієнт можна запустити так (API на `http://localhost:5000`):
 
 ```powershell
