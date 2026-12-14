@@ -43,8 +43,14 @@ jobs:
       # Keycloak під Aspire працює по HTTPS із сертифікатом розробника. API перевіряє токени через цей HTTPS,
       # тож сертифікат має бути довіреним для .NET; на Linux довіра діє через каталог із SSL_CERT_DIR.
       - name: Trust the .NET development certificate
+        # Код 4 — довіра часткова: сертифікат довірено для OpenSSL (цього досить .NET), але не для сховищ NSS браузерів,
+        # які тут не потрібні, бо Playwright і так ігнорує помилки сертифіката.
         run: |
+          set +e
           dotnet dev-certs https --trust
+          code=$?
+          set -e
+          if [ "$code" -ne 0 ] && [ "$code" -ne 4 ]; then exit "$code"; fi
           echo "SSL_CERT_DIR=$HOME/.aspnet/dev-certs/trust:/usr/lib/ssl/certs" >> "$GITHUB_ENV"
 
       - name: Install web dependencies
