@@ -1,0 +1,80 @@
+name: End-to-end tests
+
+# Наскрізні сценарії Playwright проти всього застосунку під Aspire: Vite, API, PostgreSQL і Keycloak у Docker.
+# Довгі, тож лише для PR у main і на запит.
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  playwright:
+    name: Playwright against Aspire
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DOTNET_NOLOGO: 'true'
+      DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          dotnet-version: '11.0.100'
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+          cache: npm
+          cache-dependency-path: src/HomeBudget.Web/package-lock.json
+
+      # Keycloak під Aspire працює по HTTPS із сертифікатом розробника. API перевіряє токени через цей HTTPS,
+      # тож сертифікат має бути довіреним для .NET; на Linux довіра діє через каталог із SSL_CERT_DIR.
+      - name: Trust the .NET development certificate
+        # Код 4 — довіра часткова: сертифікат довірено для OpenSSL (цього досить .NET), але не для сховищ NSS браузерів,
+        # які тут не потрібні, бо Playwright і так ігнорує помилки сертифіката.
+        run: |
+          set +e
+          dotnet dev-certs https --trust
+          code=$?
+          set -e
+          if [ "$code" -ne 0 ] && [ "$code" -ne 4 ]; then exit "$code"; fi
+          echo "SSL_CERT_DIR=$HOME/.aspnet/dev-certs/trust:/usr/lib/ssl/certs" >> "$GITHUB_ENV"
+
+      - name: Install web dependencies
+        working-directory: src/HomeBudget.Web
+        run: npm ci
+
+      - name: Install Chromium for Playwright
+        working-directory: src/HomeBudget.Web
+        run: npx playwright install --with-deps chromium
+
+      # Збірка заздалегідь, щоб час очікування запуску в Playwright ішов лише на контейнери й міграції.
+      - name: Build AppHost
+        run: dotnet build src/HomeBudget.AppHost
+
+      - name: Run end-to-end tests
+        working-directory: src/HomeBudget.Web
+        run: npm run test:e2e
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: playwright-report
+          path: |
+            src/HomeBudget.Web/playwright-report/
+            src/HomeBudget.Web/test-results/e2e/
+          if-no-files-found: ignore

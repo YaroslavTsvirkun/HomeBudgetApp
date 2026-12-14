@@ -12,7 +12,8 @@
 | Архітектура | Clean Architecture (Domain ← Application ← Infrastructure, Api) + CQRS із конвеєром декораторів (без MediatR) |
 | Тести | xUnit v3 на Microsoft.Testing.Platform: Domain, Application, Infrastructure і API (Testcontainers, WebApplicationFactory); покриття в CI |
 | Захист даних | ML-KEM-768, ML-DSA-65, SLH-DSA-SHA2-128s (BouncyCastle.Cryptography 2.7) + AES-256-GCM |
-| Frontend | React 19 + TypeScript, Vite 8, TanStack Query 5, React Router 8, Recharts 3; Vitest |
+| Frontend | React 19 + TypeScript, Vite 8, TanStack Query 5, React Router 8, Recharts 3; PWA, світла й темна теми, адаптивний макет від 375 px |
+| Якість клієнта | oxlint із перевірками за типами (oxlint-tsgolint), Vitest + Testing Library + MSW, наскрізні тести Playwright проти Aspire |
 
 ## Структура
 
@@ -231,8 +232,26 @@ dotnet test --solution HomeBudget.slnx
 ```
 
 ```powershell
-cd src/HomeBudget.Web; npm test
+cd src/HomeBudget.Web; npm run lint; npm test
 ```
+
+`npm run lint` — oxlint із правилами, що спираються на типи TypeScript (`--type-aware`): зокрема
+`no-floating-promises` і `no-misused-promises`; будь-яке попередження в CI — помилка. Компонентні тести рендерять
+увесь застосунок із роутером у пам'яті й підробленим API на MSW (`src/test/server.ts`), для кожної сторінки є
+основний сценарій і сценарій помилки.
+
+### Наскрізні тести (Playwright)
+
+```powershell
+cd src/HomeBudget.Web; npx playwright install chromium; npm run test:e2e
+```
+
+Сценарії в `src/HomeBudget.Web/e2e` проходять через справжній API, PostgreSQL і Keycloak:
+реєстрація й вхід, створення домогосподарства й категорії, витрата понад ліміт, регулярний платіж
+із дозаповненням минулих дат, фільтри в адресі, робота з діалогом лише з клавіатури та екран телефона 375 px.
+Якщо AppHost уже запущено, Playwright використовує його; інакше запускає `dotnet run --project src/HomeBudget.AppHost`
+сам (потрібен Docker). Кожен прогін реєструє нових тестових користувачів у локальному Keycloak, а кожен тест
+працює у власному домогосподарстві. У CI це окремий workflow `e2e.yml` для PR у `main`.
 
 `global.json` вмикає Microsoft.Testing.Platform для `dotnet test`. Тести Application використовують
 in-memory фейки репозиторіїв і справжній `HouseholdAccess`, тому перевіряють і правила доступу.
@@ -245,6 +264,23 @@ in-memory фейки репозиторіїв і справжній `HouseholdAc
 dotnet test --solution HomeBudget.slnx -- --coverage --coverage-output-format cobertura --coverage-settings tests/coverage.settings.xml
 dotnet run scripts/check-coverage.cs -- TestResults HomeBudget.Domain=80 HomeBudget.Application=70
 ```
+
+## Клієнт: тема, експорт, PWA
+
+* **Тема.** Перемикач «Тема» в бічній панелі: «Як у системі» (за `prefers-color-scheme`), «Світла», «Темна».
+  Кольори задано змінними CSS через `light-dark()`, вибір зберігається в `localStorage` і застосовується до першого рендеру.
+* **Експорт CSV.** Кнопка «Експорт CSV» на сторінці транзакцій вивантажує всі операції поточного фільтра (усі сторінки API),
+  у форматі для Excel з українською локаллю: роздільник `;`, десяткова кома, UTF-8 з BOM. Значення, що починаються
+  з `=`, `+`, `-`, `@`, отримують апостроф, щоб табличний редактор не виконав їх як формулу.
+* **PWA.** Маніфест і service worker (`public/sw.js`) працюють лише у збірці для розгортання (`npm run build; npm run preview`).
+  Застосунок можна встановити на телефон; без мережі він відкривається й показує останні завантажені дані
+  (відповіді `GET /api/*` за стратегією «спершу мережа»), а банер попереджає, що зміни недоступні.
+  Збережені відповіді API видаляються під час виходу та коли в браузері входить інший користувач.
+* **Телефон.** До 768 px бічна панель стає висувним меню, таблиці транзакцій і регулярних платежів — картками,
+  решта таблиць прокручується із закріпленою першою колонкою, діалоги займають увесь екран, цілі дотику — від 44 px.
+* **Збій сторінки.** Межа помилок показує повідомлення з кнопкою «Оновити сторінку», навігація лишається доступною.
+  Якщо після оновлення застосунку не завантажився фрагмент коду сторінки, сторінка один раз перезавантажується сама
+  (повтор не частіше ніж раз на хвилину, щоб не зациклитися).
 
 ## Міграції
 
@@ -266,4 +302,3 @@ dotnet ef migrations script --project src/HomeBudget.Infrastructure --startup-pr
 ## Що далі
 
 * Ротація DEK (модель уже підтримує кілька ключів: `keyId` у кожному шифротексті).
-* Наскрізні тести клієнта на Playwright проти Aspire з Keycloak.

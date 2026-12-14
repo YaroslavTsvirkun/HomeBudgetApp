@@ -1,7 +1,9 @@
 import { lazy, Suspense } from "react";
 import { Navigate, Outlet, Route, Routes, useLocation } from "react-router";
 import { callbackPath } from "./auth/authClient";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import { HouseholdLayout } from "./components/Layout";
+import { OfflineBanner } from "./components/OfflineBanner";
 import { AuthCallbackPage } from "./pages/AuthCallbackPage";
 import { HomeRedirect, HouseholdsPage } from "./pages/HouseholdsPage";
 import { LoginPage, type LoginLocationState } from "./pages/LoginPage";
@@ -44,7 +46,10 @@ function RequireAccount() {
 
 export function App() {
   const { status } = useSession();
+  // Зовнішня межа ловить помилки сторінок поза каркасом домогосподарства (вхід, список домогосподарств).
   return (
+    <ErrorBoundary>
+    <OfflineBanner />
     <Suspense fallback={<Loading />}>
     <Routes>
       <Route path={callbackPath} element={<AuthCallbackPage />} />
@@ -66,5 +71,6 @@ export function App() {
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
     </Suspense>
+    </ErrorBoundary>
   );
 }

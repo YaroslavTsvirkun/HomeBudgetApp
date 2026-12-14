@@ -1,8 +1,9 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { BudgetState, CategoryKind } from "../api/types";
-import { today } from "../lib/period";
+import { monthOf, monthPeriod, today } from "../lib/period";
+import { closest } from "../test/dom";
 import { renderApp } from "../test/render";
 import { db, groceries, household, salary, server, transaction } from "../test/server";
 import { pageSize } from "./TransactionsPage";
@@ -20,10 +21,9 @@ describe("TransactionsPage", () => {
   it("shows transactions loaded from the API", async () => {
     renderApp(page);
 
-    const row = (await screen.findByText("Сільпо")).closest("tr");
-    expect(row).not.toBeNull();
-    expect(within(row as HTMLElement).getByText("Продукти")).toBeInTheDocument();
-    expect(within(row as HTMLElement).getByText(/250,50/)).toBeInTheDocument();
+    const row = closest(await screen.findByText("Сільпо"), "tr");
+    expect(within(row).getByText("Продукти")).toBeInTheDocument();
+    expect(within(row).getByText(/250,50/)).toBeInTheDocument();
   });
 
   it("loads the next page on demand and shows totals of the whole filter", async () => {
@@ -128,5 +128,43 @@ describe("TransactionsPage", () => {
 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "+ Нова транзакція" })).toHaveFocus();
+  });
+
+  it("exports every transaction of the current filter, not only the loaded page", async () => {
+    db.transactions = Array.from({ length: 205 }, (_, i) => transaction({ amount: i + 1, counterparty: `Магазин ${i + 1}` }));
+    const files: Blob[] = [];
+    const names: string[] = [];
+    URL.createObjectURL = vi.fn<(blob: Blob) => string>((blob) => {
+      files.push(blob);
+      return "blob:export";
+    });
+    URL.revokeObjectURL = vi.fn<(url: string) => void>();
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function record(this: HTMLAnchorElement) {
+      names.push(this.download);
+    });
+    const app = renderApp(page);
+
+    await app.user.click(await screen.findByRole("button", { name: "Експорт CSV" }));
+
+    expect(await screen.findByText("Операцій у файлі: 205.")).toBeInTheDocument();
+    const period = monthPeriod(monthOf(today()));
+    expect(names).toEqual([`transactions-${period.from}-${period.to}.csv`]);
+    const text = await files[0]?.text();
+    // Заголовок і 205 рядків: експорт пройшов обидві сторінки API по 200 операцій.
+    expect(text?.trimEnd().split("\r\n")).toHaveLength(206);
+    expect(text).toContain(";Магазин 205;");
+    click.mockRestore();
+  });
+
+  it("tells the user when the export fails", async () => {
+    server.use(http.get("*/api/households/:householdId/transactions", ({ request }) =>
+      new URL(request.url).searchParams.get("take") === "200"
+        ? HttpResponse.json({ title: "http.500", status: 500 }, { status: 500 })
+        : undefined));
+    const app = renderApp(page);
+
+    await app.user.click(await screen.findByRole("button", { name: "Експорт CSV" }));
+
+    expect(await screen.findByText("Не вдалося експортувати")).toBeInTheDocument();
   });
 });

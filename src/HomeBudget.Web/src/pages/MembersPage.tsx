@@ -54,7 +54,7 @@ export function MembersPage() {
   });
   const leave = useMutation({
     mutationFn: () => householdsApi.leave(household.id),
-    onSuccess: async () => { await invalidate.households(); toasts.show("info", "Ви вийшли з домогосподарства"); navigate("/households"); },
+    onSuccess: async () => { await invalidate.households(); toasts.show("info", "Ви вийшли з домогосподарства"); void navigate("/households"); },
     onError,
   });
   const rename = useMutation({

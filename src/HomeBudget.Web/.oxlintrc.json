@@ -24,6 +24,8 @@
     "react/react-in-jsx-scope": "off",
     "typescript/no-explicit-any": "error",
     "typescript/consistent-type-imports": "error",
+    // Async-функція в обробнику подій або іншому місці, що чекає void, губить відхилений проміс.
+    "typescript/no-misused-promises": "error",
     "import/no-cycle": "error",
     "eqeqeq": "error",
     "no-console": ["error", { "allow": ["error"] }],

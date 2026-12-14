@@ -8,6 +8,7 @@ import { EnumSelect } from "../components/forms";
 import { TransactionForm } from "../components/TransactionForm";
 import { useToasts } from "../components/Toasts";
 import { ActionButton, Badge, Card, ConfirmButton, DataTable, Field, Note, PageHeader, QueryState, SubText } from "../components/ui";
+import { downloadText, fetchAllTransactions, transactionsCsv } from "../lib/csv";
 import { formatDate, formatMoney, kindPluralLabels, paymentLabels } from "../lib/format";
 import { resolvePeriod } from "../lib/period";
 import { flagParam, periodChoiceParams, readEnum, readFlag, readId, readPeriodChoice, useFilterParams } from "../lib/searchParams";
@@ -35,7 +36,9 @@ export function TransactionsPage() {
   const deleted = readFlag(params, "deleted");
   const [editing, setEditing] = useState<Transaction | "new" | null>(null);
 
-  const filter = { from: period.from, to: period.to, kind: kind === "all" ? undefined : kind, categoryId: categoryId || undefined, deleted, take: pageSize };
+  // Той самий фільтр для сторінок і для експорту; експорт бере сторінки найбільшого розміру сам.
+  const conditions = { from: period.from, to: period.to, kind: kind === "all" ? undefined : kind, categoryId: categoryId || undefined, deleted };
+  const filter = { ...conditions, take: pageSize };
   const pages = useTransactionPages(household.id, filter);
   const items = useMemo(() => pages.data?.pages.flatMap((p) => p.items), [pages.data]);
   // Підсумки однакові на кожній сторінці й рахуються за всім фільтром, тож беремо їх із першої.
@@ -48,6 +51,15 @@ export function TransactionsPage() {
     onSuccess: async () => { await invalidate.household(household.id); toasts.show("info", "Транзакцію видалено", "Її можна відновити, увімкнувши «Показати видалені»."); },
     onError: toasts.failed("Не вдалося видалити"),
   });
+  const exportCsv = useMutation({
+    mutationFn: async () => {
+      const all = await fetchAllTransactions(household.id, conditions);
+      downloadText(`transactions-${period.from}-${period.to}.csv`, transactionsCsv(all));
+      return all.length;
+    },
+    onSuccess: (count) => toasts.show("success", "Експорт готовий", `Операцій у файлі: ${count}.`),
+    onError: toasts.failed("Не вдалося експортувати"),
+  });
   const restore = useMutation({
     mutationFn: (id: string) => transactionsApi.restore(household.id, id),
     onSuccess: async () => { await invalidate.household(household.id); toasts.show("success", "Транзакцію відновлено"); },
@@ -59,7 +71,14 @@ export function TransactionsPage() {
       <PageHeader
         title="Транзакції"
         subtitle="Доходи та витрати домогосподарства"
-        actions={canWrite ? <button className="btn btn-primary" onClick={() => setEditing("new")}>+ Нова транзакція</button> : null}
+        actions={
+          <>
+            <button className="btn" onClick={() => exportCsv.mutate()} disabled={exportCsv.isPending}>
+              {exportCsv.isPending ? "Експорт…" : "Експорт CSV"}
+            </button>
+            {canWrite ? <button className="btn btn-primary" onClick={() => setEditing("new")}>+ Нова транзакція</button> : null}
+          </>
+        }
       />
 
       <Card>
@@ -103,6 +122,7 @@ export function TransactionsPage() {
         <QueryState query={transactions} empty="За обраними умовами операцій немає." />
         {transactions.data && transactions.data.length > 0 ? (
           <DataTable
+            cards
             head={
               <>
                 <th>Дата</th>
@@ -117,19 +137,19 @@ export function TransactionsPage() {
           >
             {transactions.data.map((t) => (
               <tr key={t.id} className={t.isDeleted ? "deleted" : ""}>
-                <td>{formatDate(t.occurredOn)}</td>
-                <td>
+                <td data-label="Дата">{formatDate(t.occurredOn)}</td>
+                <td data-label="Категорія">
                   {t.categoryName}
                   {t.recurringTransactionId ? <> <Badge tone="info">регулярний</Badge></> : null}
                   {t.isDeleted ? <> <Badge tone="bad">видалено</Badge></> : null}
                 </td>
-                <td>
+                <td data-label="Контрагент">
                   {t.counterparty ?? ""}
                   {t.note ? <SubText>{t.note}</SubText> : null}
                 </td>
-                <td>{t.paymentMethod ? paymentLabels[t.paymentMethod] : "—"}</td>
-                <td>{t.recordedByName}</td>
-                <td className="num"><KindMoney kind={t.kind} amount={t.amount} currency={t.currency} /></td>
+                <td data-label="Оплата">{t.paymentMethod ? paymentLabels[t.paymentMethod] : "—"}</td>
+                <td data-label="Вніс">{t.recordedByName}</td>
+                <td data-label="Сума" className="num"><KindMoney kind={t.kind} amount={t.amount} currency={t.currency} /></td>
                 {canWrite ? (
                   <td className="actions">
                     {t.isDeleted ? (

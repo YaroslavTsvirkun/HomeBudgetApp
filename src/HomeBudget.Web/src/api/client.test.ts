@@ -47,7 +47,7 @@ describe("http", () => {
     const error = await http.get("/households", z.array(householdSchema)).catch((e: unknown) => e);
 
     expect(error).toBeInstanceOf(ApiError);
-    expect((error as ApiError).message).toBe("Потрібно увійти в систему.");
+    expect(error).toHaveProperty("message", "Потрібно увійти в систему.");
   });
 
   it("turns validation problem details into a translated ApiError", async () => {

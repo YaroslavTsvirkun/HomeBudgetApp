@@ -8,6 +8,7 @@ import { Card, Field, Loading, PageHeader, QueryState } from "../components/ui";
 import { roleLabels } from "../lib/format";
 import { normalizeCurrency } from "../lib/input";
 import { useSession, useSignOut } from "../session/SessionContext";
+import { ThemeSwitch } from "../components/ThemeSwitch";
 
 /** Точка входу після входу в систему: одразу відкриває єдине домогосподарство, інакше дає обрати чи створити його. */
 export function HomeRedirect() {
@@ -32,7 +33,7 @@ export function HouseholdsPage() {
     mutationFn: () => householdsApi.create(name.trim(), normalizeCurrency(currency)),
     onSuccess: async ({ id }) => {
       await invalidate.households();
-      navigate(`/h/${id}`);
+      void navigate(`/h/${id}`);
     },
   });
 
@@ -41,7 +42,7 @@ export function HouseholdsPage() {
       <PageHeader
         title="Домогосподарства"
         subtitle={`Ви увійшли як ${account?.displayName} (${account?.email})`}
-        actions={<button className="btn btn-ghost" onClick={signOut}>Вийти</button>}
+        actions={<><ThemeSwitch /><button className="btn btn-ghost" onClick={signOut}>Вийти</button></>}
       />
 
       <div className="grid-2">
